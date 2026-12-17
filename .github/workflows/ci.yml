@@ -28,34 +28,45 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # Every level's suites, not just the first one. The glob covers whatever is
+      # on disk, so a new level is picked up without editing this file.
+      #
+      # --import-mode=importlib is required once two levels exist: every level
+      # has a test_regression.py and a test_exploit.py, and without it pytest
+      # refuses to collect two modules with the same basename.
+      #
       # The regression suite must pass in every state, patched or not. A failure
       # here means something other than the level's weakness has broken.
-      - name: Regression suite
-        run: python -m pytest levels/01-idor/tests/test_regression.py -q
+      - name: Regression suites
+        run: python -m pytest levels/*/tests/test_regression.py -q --import-mode=importlib
 
-      # The exploit suite PASSING is the expected result for this repository.
+      # The exploit suites PASSING is the expected result for this repository.
       #
       # The published state of the lab is deliberately vulnerable: a level that
       # shipped already fixed would have nothing to teach. This step exists to
-      # catch that mistake, so it asserts the weakness is still reachable.
+      # catch that mistake, so it asserts every weakness is still reachable.
       #
-      # If you have patched the level and are seeing this job fail, that is the
+      # If you have patched a level and are seeing this job fail, that is the
       # job working correctly. Do not "fix" it by weakening the suite.
-      - name: Exploit suite — the shipped level must still be exploitable
-        run: python -m pytest levels/01-idor/tests/test_exploit.py -q
+      - name: Exploit suites — every shipped level must still be exploitable
+        run: python -m pytest levels/*/tests/test_exploit.py -q --import-mode=importlib
 
       # Belt and braces on the same property, driven through the player's own
       # command line. Exit code 1 means "still vulnerable", which is correct.
-      - name: The lab command reports the level as unpatched
+      # Level ids are read from disk so this covers every level too.
+      - name: The lab command reports every level as unpatched
         run: |
-          set +e
-          ./lab check 1
-          code=$?
-          set -e
-          if [ "$code" -ne 1 ]; then
-            echo "::error::expected ./lab check 1 to exit 1 (level still vulnerable), got $code"
-            exit 1
-          fi
+          for meta in levels/*/level.json; do
+            level=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['id'])" "$meta")
+            set +e
+            ./lab check "$level"
+            code=$?
+            set -e
+            if [ "$code" -ne 1 ]; then
+              echo "::error::expected ./lab check $level to exit 1 (level still vulnerable), got $code"
+              exit 1
+            fi
+          done
 
       # Runtime state is rebuilt on demand and must never be committed. A
       # committed database could carry a patched or partially patched schema,
