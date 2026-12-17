@@ -91,5 +91,13 @@ jobs:
             exit 1
           fi
 
-      - name: The lab command runs
-        run: ./lab status
+      # `status` now prints the current level's brief, so a level whose
+      # `level.json` points at a story file that is not there fails here rather
+      # than silently telling the player nothing. Do not remove the story files.
+      - name: The lab command runs, and every brief can be read
+        run: |
+          ./lab status
+          for meta in levels/*/level.json; do
+            level=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['id'])" "$meta")
+            ./lab brief "$level"
+          done

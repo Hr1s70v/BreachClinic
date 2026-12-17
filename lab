@@ -2,9 +2,14 @@
 """The BreachClinic lab command.
 
     ./lab status
+    ./lab brief [level]
     ./lab check [level]
     ./lab reset [--hard] [--forget]
 
+`status` prints the brief for the level you are on, and `brief` reprints it for
+any level. A level's brief is the file its `level.json` names under `story`: it
+frames the work without naming the weakness, so read it before you start
+guessing.
 `check` is behaviour based. It runs two suites against your code: an exploit
 suite, which is expected to fail once you have patched the weakness, and a
 regression suite, which must keep passing. A failing exploit suite is reported
@@ -138,6 +143,30 @@ def resolve_level(requested):
     return available[-1]
 
 
+def print_story(meta):
+    """Print a level's brief, as it was written.
+
+    Returns False if the level names no story, or names one that is not there,
+    so a caller can say so rather than printing a bare heading.
+    """
+    name = meta.get("story")
+    path = (meta["_dir"] / name) if name else None
+    if path is None or not path.is_file():
+        return False
+
+    lines = path.read_text(encoding="utf-8").strip().splitlines()
+    if lines and lines[0].startswith("# "):
+        heading(lines[0][2:].strip())
+        lines = lines[1:]
+
+    for line in "\n".join(lines).strip().splitlines():
+        if line.strip() == "---":
+            print(colour("-" * 76, DIM))
+        else:
+            print(line)
+    return True
+
+
 # ------------------------------------------------------------------------ suites
 
 
@@ -199,8 +228,24 @@ def command_status(_args):
     nxt = resolve_level(None)
     heading("Next")
     print(f"  {nxt['id']}. {nxt['name']}  {colour('(' + nxt['_dir'].name + ')', DIM)}")
+
+    if not print_story(nxt):
+        print()
+        print(wrap(f"Level {nxt['id']} ships no brief to read."))
+
     print()
     print(wrap(f"Run ./lab check {nxt['id']} when you believe it is fixed."))
+
+
+def command_brief(args):
+    meta = resolve_level(args.level)
+
+    if not print_story(meta):
+        print(colour(f"Level {meta['id']} ships no brief to read.", YELLOW))
+        raise SystemExit(1)
+
+    print()
+    print(wrap(f"Run ./lab check {meta['id']} when you believe it is fixed."))
 
 
 def command_check(args):
@@ -364,6 +409,9 @@ def main():
 
     sub.add_parser("status", help="show the engagement and your progress")
 
+    brief = sub.add_parser("brief", help="read a level's brief again")
+    brief.add_argument("level", nargs="?", type=int, help="level number, defaults to the next one")
+
     check = sub.add_parser("check", help="verify that a level is patched correctly")
     check.add_argument("level", nargs="?", type=int, help="level number, defaults to the next one")
 
@@ -375,6 +423,8 @@ def main():
 
     if args.command == "status":
         command_status(args)
+    elif args.command == "brief":
+        command_brief(args)
     elif args.command == "check":
         command_check(args)
     elif args.command == "reset":
