@@ -79,17 +79,27 @@ endpoint refuse everyone, because the check will catch that.
 ./lab check 1
 ```
 
-Three outcomes:
+Four outcomes:
 
 - **STILL PRESENT** — the weakness is reachable. Keep working.
+- **PARTIAL** — some of the ways in are closed and the rest still work. A level
+  is finished when every one of them is refused, so this is not a fix yet.
 - **BLOCKED, but regression FAILED** — you broke something. Blocking an exploit
   by breaking the product is not a fix.
-- **Passed** — blocked and still working. Progress is recorded, and the level's
-  write up is unlocked.
+- **Passed** — blocked and still working. Progress is recorded.
+
+The exit code says the same thing: `0` fixed, `1` checked and not fixed, `2`
+refused to check. A refusal is the level chain — each level is built on the
+foothold the one before it establishes, so `check` will not record a level whose
+prerequisites you have not finished. `./lab check 3 --force` checks it anyway,
+and reading ahead with `./lab brief` is always fine.
 
 ---
 
 ## 7. Read the write up
+
+A level that passes prints its write up in the terminal, straight after the
+verdict. You can also read it at your own pace:
 
 ```sh
 cat levels/01-idor/findings.md
@@ -109,6 +119,7 @@ you the patch.
 ./lab reset          # rebuild the database, keep your patch
 ./lab reset --hard   # revert the source to the last commit as well
 ./lab status         # reminder of where you are
+./lab doctor         # check the level directories themselves
 ```
 
 `reset` never asks you to reclone anything, and it never throws away a patch you
@@ -119,8 +130,10 @@ are part way through writing.
 ## Writing a level
 
 See `docs/design/levels.md` in the workspace. It defines what a level owns and
-what it must ship.
+what it must ship, and `docs/design/level-template/` beside it is a skeleton to
+copy.
 
 The short version: a level directory holds its routes, its seed data, its
 exploit suite, its regression suite, its story, and its write up. The
-application registers the routes only while the level is enabled.
+application registers the routes only while the level is enabled, and it is
+`./lab doctor` that tells you whether you got the directory right.

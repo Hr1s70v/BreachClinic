@@ -19,6 +19,7 @@ from flask import Blueprint, render_template, request
 
 from app.auth import current_user, login_required
 from app.db import get_db
+from app import nav
 
 # Spelled absolutely on purpose. The core loads a level's module from its file
 # path rather than by importing it, so a blueprint built here cannot rely on
@@ -98,3 +99,7 @@ def search():
 
 def register(app):
     app.register_blueprint(bp)
+    # The way in to this screen, from the ticket list. Registered rather than
+    # written into the core template, so that disabling the level removes the
+    # link along with the screen it points at.
+    nav.add(app, "Search", "/tickets/search")

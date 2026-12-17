@@ -3,7 +3,8 @@
 
     ./lab status
     ./lab brief [level]
-    ./lab check [level]
+    ./lab check [level] [--force]
+    ./lab doctor
     ./lab reset [--hard] [--forget]
 
 `status` prints the brief for the level you are on, and `brief` reprints it for
@@ -11,9 +12,25 @@ any level. A level's brief is the file its `level.json` names under `story`: it
 frames the work without naming the weakness, so read it before you start
 guessing.
 `check` is behaviour based. It runs two suites against your code: an exploit
-suite, which is expected to fail once you have patched the weakness, and a
-regression suite, which must keep passing. A failing exploit suite is reported
-as BLOCKED, because a failure there is the result you want.
+suite, whose assertions are expected to fail once you have patched the weakness,
+and a regression suite, which must keep passing. A level that passes prints its
+write up, which is the file its `level.json` names under `findings`: the class of
+weakness, why it was there, what the fix has to achieve, and what it does not.
+
+Levels are a chain. Each one is built on the foothold the one before it
+establishes, so `check` refuses a level whose prerequisites are unfinished rather
+than record a pass that was not earned; `--force` checks it anyway, for a
+maintainer and for CI, which has to check every level from a clean slate.
+`doctor` validates the level directories themselves against the contract in
+docs/design/levels.md, and reports a level that is enabled while something it
+needs is disabled.
+
+The exploit verdict is per payload, not per suite. An exploit suite asserts that
+the weakness WORKS, so every assertion in it has to be defeated before the level
+is finished, and a run where some payloads are refused and others still work is
+reported as PARTIAL. Reading that from pytest's exit code alone would call any
+single failure a fix, which is wrong the moment a level carries more than one
+weakness or a suite carries more than one payload against it.
 
 Nothing is compared against a stored solution. There is no stored solution.
 
@@ -23,15 +40,35 @@ application itself, rebuilding the database, runs in a subprocess.
 """
 
 import argparse
+import importlib.util
 import json
-import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 LEVELS_DIR = PROJECT_ROOT / "levels"
 STATE_FILE = PROJECT_ROOT / ".lab" / "state.json"
+
+
+def load_levelmeta():
+    """The shared level metadata module, loaded without the application.
+
+    `lab` runs with no virtualenv and no Flask, so it cannot import `app`. The
+    module is standard library only by design, and is loaded by path here the
+    same way a level's routes are loaded by the application. What matters is that
+    there is one definition of what a level is: this script and the application
+    read the same file rather than keeping two lists that drift apart.
+    """
+    path = PROJECT_ROOT / "app" / "levelmeta.py"
+    spec = importlib.util.spec_from_file_location("lab_levelmeta", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+LEVELMETA = load_levelmeta()
 
 
 # ---------------------------------------------------------------- presentation
@@ -98,43 +135,81 @@ def save_state(state):
 
 def read_levels():
     """Every level on disk, read without importing the application."""
-    found = []
-    if not LEVELS_DIR.is_dir():
-        return found
-
-    for directory in sorted(p for p in LEVELS_DIR.iterdir() if p.is_dir()):
-        meta_path = directory / "level.json"
-        if not meta_path.is_file():
-            continue
-        try:
-            meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as error:
-            print(colour(f"Skipping {directory.name}: unreadable level.json ({error})", YELLOW))
-            continue
-        meta["_dir"] = directory
-        found.append(meta)
-
-    return sorted(found, key=lambda meta: meta["id"])
+    return LEVELMETA.load(LEVELS_DIR)
 
 
 def enabled_levels():
-    return [meta for meta in read_levels() if meta.get("enabled")]
+    """Enabled levels whose whole dependency chain is enabled, in order.
+
+    The same rule the application loads by, so the levels this script offers are
+    exactly the levels that are running.
+    """
+    return LEVELMETA.loadable(read_levels())
 
 
-def resolve_level(requested):
-    available = enabled_levels()
+def levels_phrase(level_ids):
+    """'level 1', or 'levels 1 and 2'."""
+    numbers = [str(level_id) for level_id in level_ids]
+    if len(numbers) == 1:
+        return f"level {numbers[0]}"
+    return "levels " + ", ".join(numbers[:-1]) + f" and {numbers[-1]}"
+
+
+def require_prerequisites(meta, levels):
+    """Refuse a level whose prerequisites are unfinished.
+
+    A level is built on the foothold the one before it establishes, so checking
+    out of order would record a pass the player has not earned — and the record
+    is the only thing standing between this and a list of green ticks that mean
+    nothing. Reading ahead is fine (`brief` never refuses); claiming a level is
+    finished when its premise was never reached is not.
+
+    Exits 2, the code argparse uses for a request it will not carry out, so that
+    a script can tell a refusal apart from a check that ran and found the level
+    still vulnerable.
+    """
+    index = LEVELMETA.by_id(levels)
+    missing = LEVELMETA.unmet(meta, index, set(load_state()["completed"]))
+    if not missing:
+        return
+
+    heading("Not yet")
+    print(wrap(
+        f"Level {meta['id']} comes after {levels_phrase(missing)}, which you have not "
+        "finished. Levels are a chain: each one is built on what the one before it "
+        "established."
+    ))
+    print()
+    print(wrap(
+        f"Finish {levels_phrase(missing[:1])} first, or run "
+        f"./lab check {meta['id']} --force to check it out of order."
+    ))
+    raise SystemExit(2)
+
+
+def resolve_level(requested, enforce=False):
+    """The level a command is about, or a refusal.
+
+    Exit code 2 for everything this cannot resolve — no levels at all, a level
+    that is not enabled, a level whose chain is unfinished — so that the exit
+    code alone says whether a check was carried out.
+    """
+    levels = read_levels()
+    available = LEVELMETA.loadable(levels)
 
     if not available:
         print(colour("No enabled levels found on disk.", RED))
-        raise SystemExit(1)
+        raise SystemExit(2)
 
     if requested is not None:
-        for meta in available:
-            if meta["id"] == requested:
-                return meta
-        known = ", ".join(str(meta["id"]) for meta in available)
-        print(colour(f"No enabled level {requested}. Known levels: {known}", RED))
-        raise SystemExit(1)
+        meta = LEVELMETA.find(levels, requested)
+        if meta is None or not meta.get("enabled"):
+            known = ", ".join(str(level["id"]) for level in available)
+            print(colour(f"No enabled level {requested}. Known levels: {known}", RED))
+            raise SystemExit(2)
+        if enforce:
+            require_prerequisites(meta, levels)
+        return meta
 
     completed = set(load_state()["completed"])
     for meta in available:
@@ -143,13 +218,15 @@ def resolve_level(requested):
     return available[-1]
 
 
-def print_story(meta):
-    """Print a level's brief, as it was written.
+def print_document(meta, field):
+    """Print one of a level's documents, as it was written.
 
-    Returns False if the level names no story, or names one that is not there,
-    so a caller can say so rather than printing a bare heading.
+    `field` is the metadata key that names the file: `story` for the brief, or
+    `findings` for the write up. Returns False if the level names no such
+    document, or names one that is not there, so a caller can say so rather than
+    printing a bare heading.
     """
-    name = meta.get("story")
+    name = meta.get(field)
     path = (meta["_dir"] / name) if name else None
     if path is None or not path.is_file():
         return False
@@ -167,12 +244,76 @@ def print_story(meta):
     return True
 
 
+def print_story(meta):
+    """Print a level's brief."""
+    return print_document(meta, "story")
+
+
 # ------------------------------------------------------------------------ suites
 
+JUNIT_REPORT = PROJECT_ROOT / ".lab" / "junit.xml"
 
-def run_suite(path, extra=()):
+
+class SuiteResult:
+    """One suite's run: what each of its tests did, and what pytest said.
+
+    `outcomes` is None when the suite produced no report at all, which is how a
+    suite that failed to load is told apart from one that ran and had opinions.
+    """
+
+    def __init__(self, outcomes, output, returncode):
+        self.outcomes = outcomes
+        self.output = output
+        self.returncode = returncode
+
+    def summary(self):
+        """How many payloads were refused, or None when nothing was collected.
+
+        An exploit suite asserts that the weakness WORKS, so a test that fails is
+        a payload that was refused. The level is finished only when every one of
+        them is refused: one failure out of nine is not a fix, and reporting it
+        as one is the mistake this exists to prevent.
+        """
+        if not self.outcomes:
+            return None
+
+        refused = sum(1 for _, outcome in self.outcomes if outcome == "failed")
+        errored = sum(1 for _, outcome in self.outcomes if outcome == "error")
+        total = len(self.outcomes)
+
+        if refused == total:
+            state = "blocked"
+        elif refused:
+            state = "partial"
+        else:
+            state = "present"
+
+        return {"state": state, "refused": refused, "errored": errored, "total": total}
+
+    def broken(self):
+        """The tests that failed or errored, for a regression suite's diagnosis."""
+        if not self.outcomes:
+            return []
+        return [
+            name
+            for name, outcome in self.outcomes
+            if outcome in ("failed", "error")
+        ]
+
+
+def run_suite(path):
+    """Run one suite and read its per-test outcomes.
+
+    Outcomes come from pytest's JUnit report rather than from its exit code,
+    because the exit code only distinguishes "everything passed" from "something
+    did not", and the exploit verdict needs to know how many payloads were
+    refused and how many still work.
+    """
     if not path.is_file():
-        return None, f"missing suite: {path}"
+        return SuiteResult(None, f"missing suite: {path}", None)
+
+    JUNIT_REPORT.parent.mkdir(parents=True, exist_ok=True)
+    JUNIT_REPORT.unlink(missing_ok=True)
 
     command = [
         python_executable(),
@@ -183,14 +324,42 @@ def run_suite(path, extra=()):
         "--no-header",
         "-p",
         "no:cacheprovider",
-        *extra,
+        f"--junit-xml={JUNIT_REPORT}",
     ]
     result = subprocess.run(command, cwd=PROJECT_ROOT, capture_output=True, text=True)
-    return result.returncode, result.stdout + result.stderr
+    return SuiteResult(
+        read_junit(JUNIT_REPORT),
+        result.stdout + result.stderr,
+        result.returncode,
+    )
 
 
-def failing_tests(output):
-    return re.findall(r"^FAILED (\S+)", output, flags=re.MULTILINE)
+def read_junit(path):
+    """Per-test outcomes from a JUnit report, as (name, outcome) pairs.
+
+    Outcome is "passed", "failed" or "error". Skipped tests are left out: a
+    skipped payload neither demonstrates a weakness nor blocks one, so counting
+    it either way would be wrong.
+    """
+    if not path.is_file():
+        return None
+
+    try:
+        root = ElementTree.parse(path).getroot()
+    except ElementTree.ParseError:
+        return None
+
+    outcomes = []
+    for case in root.iter("testcase"):
+        outcome = "passed"
+        for child in case:
+            if child.tag in ("failure", "error", "skipped"):
+                outcome = {"failure": "failed", "error": "error", "skipped": "skipped"}[child.tag]
+                break
+        if outcome != "skipped":
+            outcomes.append((case.get("name") or "unnamed", outcome))
+
+    return outcomes
 
 
 def explain_exit(code):
@@ -202,6 +371,13 @@ def explain_exit(code):
         4: "pytest was invoked incorrectly",
         5: "no tests were collected",
     }.get(code, f"exit status {code}")
+
+
+def describe_run(returncode):
+    """Why a suite produced no report to read."""
+    if returncode is None:
+        return "no report was produced"
+    return explain_exit(returncode)
 
 
 # ----------------------------------------------------------------------- commands
@@ -248,58 +424,133 @@ def command_brief(args):
     print(wrap(f"Run ./lab check {meta['id']} when you believe it is fixed."))
 
 
+def command_doctor(_args):
+    """Validate the level directories, and report what would not load.
+
+    Run by CI, so a level that is malformed fails a build rather than a player's
+    `check`. It reports the levels it found as well as the problems, because
+    "no problems" is only reassuring next to the list it was said about.
+    """
+    levels = read_levels()
+    problems = LEVELMETA.validate(LEVELS_DIR)
+
+    heading("Levels")
+    if not levels:
+        print(colour("  none found", YELLOW))
+        print(wrap(f"Expected level directories under {LEVELS_DIR.name}/, each with a level.json."))
+        raise SystemExit(1)
+
+    for meta in levels:
+        flag = "enabled" if meta.get("enabled") else "disabled"
+        print(f"  {LEVELMETA.label(meta):<14} {meta.get('name', '')}  {colour(flag, DIM)}")
+
+    # A level that is enabled while something it needs is disabled never reaches
+    # the application, so it is a level nobody can play. Worth failing a build
+    # over, and worth saying out loud at the point it is switched off.
+    for meta, missing in LEVELMETA.stranded(levels):
+        for level_id in missing:
+            problems.append(
+                f"{LEVELMETA.label(meta)}: enabled, but it needs level {level_id}, "
+                "which is disabled, so it will not load"
+            )
+
+    if not problems:
+        heading("No problems")
+        print(wrap(
+            f"{len(levels)} level(s) match the contract in docs/design/levels.md."
+        ))
+        return
+
+    heading(f"{len(problems)} problem(s)")
+    for problem in problems:
+        print(f"  {problem}")
+    raise SystemExit(1)
+
+
 def command_check(args):
-    meta = resolve_level(args.level)
+    meta = resolve_level(args.level, enforce=not args.force)
     directory = meta["_dir"]
 
     heading(f"Checking level {meta['id']}: {meta['name']}")
 
-    exploit_rc, exploit_out = run_suite(directory / meta["tests"]["exploit"])
-    regression_rc, regression_out = run_suite(directory / meta["tests"]["regression"])
+    exploit = run_suite(directory / meta["tests"]["exploit"])
+    regression = run_suite(directory / meta["tests"]["regression"])
 
-    if exploit_rc is None or regression_rc is None:
-        print(colour(f"  {exploit_rc or regression_rc}", RED))
-        raise SystemExit(1)
+    scores = exploit.summary()
 
-    # The exploit suite asserts the weakness SUCCEEDS, so a failure is good news.
-    if exploit_rc == 1:
-        blocked = True
-        print(f"  exploit suite      {colour('BLOCKED', GREEN)}   the weakness no longer works")
-    elif exploit_rc == 0:
-        blocked = False
-        print(f"  exploit suite      {colour('STILL PRESENT', RED)}   the weakness still works")
+    # The exploit suite asserts the weakness SUCCEEDS, so a refused payload is
+    # good news — but only if every payload was refused. One failure out of nine
+    # is a patch that closed one route, not a fixed level.
+    if scores is None:
+        print(
+            f"  exploit suite      {colour('COULD NOT RUN', YELLOW)}   "
+            f"{describe_run(exploit.returncode)}"
+        )
+    elif scores["state"] == "blocked":
+        print(
+            f"  exploit suite      {colour('BLOCKED', GREEN)}   "
+            f"all {scores['total']} payloads refused, the weakness no longer works"
+        )
+    elif scores["state"] == "partial":
+        print(
+            f"  exploit suite      {colour('PARTIAL', YELLOW)}   "
+            f"{scores['refused']} of {scores['total']} payloads refused, the rest still work"
+        )
     else:
-        blocked = False
-        print(f"  exploit suite      {colour('COULD NOT RUN', YELLOW)}   {explain_exit(exploit_rc)}")
+        print(
+            f"  exploit suite      {colour('STILL PRESENT', RED)}   "
+            f"none of {scores['total']} payloads refused, the weakness still works"
+        )
 
-    if regression_rc == 0:
-        preserved = True
-        print(f"  regression suite   {colour('PASSED', GREEN)}   normal functionality is intact")
-    elif regression_rc == 1:
-        preserved = False
+    broken = regression.broken()
+    if not regression.outcomes:
+        print(
+            f"  regression suite   {colour('COULD NOT RUN', YELLOW)}   "
+            f"{describe_run(regression.returncode)}"
+        )
+    elif broken:
         print(f"  regression suite   {colour('FAILED', RED)}   you have broken something that worked")
     else:
-        preserved = False
-        print(f"  regression suite   {colour('COULD NOT RUN', YELLOW)}   {explain_exit(regression_rc)}")
+        print(f"  regression suite   {colour('PASSED', GREEN)}   normal functionality is intact")
 
-    if exploit_rc not in (0, 1):
+    if scores is None:
         print()
         print(wrap("The exploit suite could not be evaluated. Fix the error above and run the check again."))
-        print(colour(exploit_out.strip()[-800:], DIM))
+        print(colour(exploit.output.strip()[-800:], DIM))
         raise SystemExit(1)
 
-    if not blocked:
+    if scores["state"] == "present":
         print()
         print(wrap("The weakness is still reachable. Nothing to do yet but keep looking."))
         raise SystemExit(1)
 
-    if not preserved:
+    if scores["state"] == "partial":
+        print()
+        print(wrap(
+            f"{scores['refused']} of {scores['total']} payloads are refused and the rest still "
+            "work. A level is finished when every payload is refused: closing one route "
+            "through a weakness is not the same as closing the weakness."
+        ))
+        if scores["errored"]:
+            print(colour(f"  {scores['errored']} payload(s) could not run", DIM))
+        raise SystemExit(1)
+
+    if not regression.outcomes:
+        print()
+        print(wrap(
+            "The regression suite could not be evaluated, so there is nothing to show the "
+            "application still works. Fix the error above and run the check again."
+        ))
+        print(colour(regression.output.strip()[-800:], DIM))
+        raise SystemExit(1)
+
+    if broken:
         print()
         print(wrap(
             "The weakness is blocked, but the application no longer behaves correctly. "
             "A refusal is a fix. A broken endpoint is not."
         ))
-        for name in failing_tests(regression_out)[:8]:
+        for name in broken[:8]:
             print(colour(f"  broke: {name}", DIM))
         raise SystemExit(1)
 
@@ -315,12 +566,20 @@ def command_check(args):
         f"{meta['name']} is fixed. The weakness is blocked and the application still works. "
         "Your patch stays where it is and nothing is reverted."
     ))
+
+    # The write up is printed rather than pointed at. It ships in a public
+    # repository, so it was never locked: what the level controls is whether the
+    # player knows to look for it. Printing it here makes the intended path the
+    # obvious one, and it arrives after the work rather than before it.
     if not already:
         print()
-        print(wrap(
-            "Progress recorded. The write up for this level is in "
-            f"levels/{directory.name}/findings.md"
-        ))
+        print(wrap("Progress recorded. Here is the write up for what you fixed."))
+        print()
+        if not print_document(meta, "findings"):
+            print(wrap(
+                f"Level {meta['id']} ships no write up to read. It should have one: "
+                "see docs/design/levels.md."
+            ))
 
     remaining = [m for m in enabled_levels() if m["id"] not in set(state["completed"])]
     print()
@@ -331,10 +590,15 @@ def command_check(args):
 
 
 def revert_source():
-    """Revert the application source to the last commit, if there is one."""
-    paths = [name for name in ("app", "levels", "lab", "run.py") if (PROJECT_ROOT / name).exists()]
-    if not paths:
-        return None
+    """Revert the application source to the last commit, if there is one.
+
+    Everything a level's weakness could live in, and everything the framework
+    around it is written in: a player who has patched a level should be able to
+    get back to the shipped state without knowing which files they touched.
+
+    Returns the paths reverted, or None when there is nothing to revert to.
+    """
+    candidates = ("app", "levels", "tests", "testsupport", "lab", "run.py")
 
     head = subprocess.run(
         ["git", "rev-parse", "--verify", "HEAD"],
@@ -343,6 +607,23 @@ def revert_source():
         text=True,
     )
     if head.returncode != 0:
+        return None
+
+    tracked = subprocess.run(
+        ["git", "ls-files"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if tracked.returncode != 0:
+        return None
+
+    # Only paths git already knows about. Naming an untracked file makes the
+    # checkout fail as a whole, which would leave the player with nothing
+    # reverted and no explanation.
+    known = {line.split("/", 1)[0] for line in tracked.stdout.splitlines() if line}
+    paths = [name for name in candidates if name in known and (PROJECT_ROOT / name).exists()]
+    if not paths:
         return None
 
     subprocess.run(
@@ -414,6 +695,13 @@ def main():
 
     check = sub.add_parser("check", help="verify that a level is patched correctly")
     check.add_argument("level", nargs="?", type=int, help="level number, defaults to the next one")
+    check.add_argument(
+        "--force",
+        action="store_true",
+        help="check a level whose prerequisites are unfinished",
+    )
+
+    sub.add_parser("doctor", help="validate the level directories")
 
     reset = sub.add_parser("reset", help="restore the lab to a clean state")
     reset.add_argument("--hard", action="store_true", help="also revert the application source")
@@ -427,6 +715,8 @@ def main():
         command_brief(args)
     elif args.command == "check":
         command_check(args)
+    elif args.command == "doctor":
+        command_doctor(args)
     elif args.command == "reset":
         command_reset(args)
     else:

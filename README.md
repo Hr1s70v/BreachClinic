@@ -48,9 +48,29 @@ python3 -m venv .venv
 ./lab check 1             # verify that you have fixed level 1 correctly
 ./lab check 2             # and level 2, when you get there
 ./lab check 3             # and level 3, after that
+./lab doctor              # check the level directories themselves
 ./lab reset               # rebuild the database, keep your patch
 ./lab reset --hard        # also revert the source to the last commit
 ```
+
+The same commands run inside the container, which is where the application is:
+
+```sh
+docker compose exec lumendesk ./lab status
+docker compose exec lumendesk ./lab check 3
+docker compose exec lumendesk ./lab reset
+```
+
+Everything the command needs is already in there. `Dockerfile` installs
+`requirements.txt`, and `docker-compose.yml` mounts this directory at `/lab`, so
+the tree the container reads is the tree you are editing.
+
+The image ships no `.venv`. `lab` looks for `.venv/bin/python` first and
+otherwise falls back to the interpreter running it, which inside the container
+is the image's Python — the one with Flask and pytest on it. On the host the
+same fallback applies if you have not made a virtualenv. Pick one side and stay
+there: the source tree is mounted rather than copied, so a `.venv` created on
+the host is visible inside the container too, and the container cannot run it.
 
 `check` runs two suites against the running code:
 
@@ -61,6 +81,13 @@ python3 -m venv .venv
 
 A failing exploit suite is a good outcome. A failing regression suite is not,
 and neither is an exploit suite that passes.
+
+`check` exits `0` when the level is fixed, `1` when it is not, and `2` when it
+will not check at all. That last one is the level chain: each level is built on
+the foothold the one before it establishes, so `check` refuses a level whose
+prerequisites you have not finished rather than record a pass you did not earn.
+`--force` checks it anyway. Reading ahead is fine — `./lab brief 4` will always
+print — but only the levels you have reached count.
 
 Nothing is ever compared against a stored solution, because there is no stored
 solution anywhere in this repository. That is enforced deliberately: see
@@ -89,6 +116,8 @@ cat docs/engagement.md
 ```
 app/              the LumenDesk application
 levels/           one directory per level
+testsupport/      fixtures the level suites are built from
+tests/            the check that the level framework itself still works
 lab               the command above
 docs/             the engagement brief and how to play
 docker-compose.yml
@@ -96,7 +125,12 @@ docker-compose.yml
 
 Each level owns its own routes, seed data, tests, story and write up. Removing a
 level directory, or setting its `enabled` flag to false, removes it cleanly
-without touching anything else.
+without touching anything else — including a screen the level added, and the
+link to it.
+
+`levels/` is read by both the application and the `lab` command, from the same
+code, so there is one answer to what a level is. `./lab doctor` checks the
+directories against it and reports anything malformed.
 
 ---
 

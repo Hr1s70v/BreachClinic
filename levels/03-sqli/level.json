@@ -6,6 +6,7 @@
   "enabled": true,
   "requires": 2,
   "routes": "routes.py",
+  "blueprint": "level03_search",
   "seed": null,
   "story": "story.md",
   "findings": "findings.md",

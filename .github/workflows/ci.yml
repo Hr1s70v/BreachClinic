@@ -51,22 +51,57 @@ jobs:
       - name: Exploit suites — every shipped level must still be exploitable
         run: python -m pytest levels/*/tests/test_exploit.py -q --import-mode=importlib
 
+      # The framework a level is built on, exercised by a level that does not
+      # ship: a level-owned table, a seed through the generic `rows` key, a
+      # sibling module reached by a relative import, and a declared blueprint.
+      # Every other suite here tests a level, so none of them would notice if a
+      # change to the framework broke the next one. See tests/.
+      - name: The level scaffold still works
+        run: python -m pytest tests/ -q
+
       # Belt and braces on the same property, driven through the player's own
       # command line. Exit code 1 means "still vulnerable", which is correct.
       # Level ids are read from disk so this covers every level too.
+      #
+      # --force because this runs from a clean slate with no progress recorded:
+      # levels 2 and 3 would otherwise refuse, since the chain says they come
+      # after levels this job has not completed. The refusal itself is covered
+      # by the next step.
       - name: The lab command reports every level as unpatched
         run: |
           for meta in levels/*/level.json; do
             level=$(python -c "import json,sys; print(json.load(open(sys.argv[1]))['id'])" "$meta")
             set +e
-            ./lab check "$level"
+            ./lab check "$level" --force
             code=$?
             set -e
             if [ "$code" -ne 1 ]; then
-              echo "::error::expected ./lab check $level to exit 1 (level still vulnerable), got $code"
+              echo "::error::expected ./lab check $level --force to exit 1 (level still vulnerable), got $code"
               exit 1
             fi
           done
+
+      # The level chain, which is what makes levels 4-6 a ramp rather than three
+      # unrelated exercises. Exit 2 is the refusal: it has to be distinguishable
+      # from exit 1, which means the check ran and the level is still vulnerable.
+      #
+      # Progress is cleared first so this is the state a new player is in, not
+      # whatever the previous step happened to leave behind.
+      - name: The lab command refuses a level out of order
+        run: |
+          rm -f .lab/state.json
+          set +e
+          ./lab check 2
+          code=$?
+          set -e
+          if [ "$code" -ne 2 ]; then
+            echo "::error::expected ./lab check 2 to refuse with exit 2, got $code"
+            exit 1
+          fi
+
+      # A malformed level should fail a build, not a player's check.
+      - name: Level directories validate
+        run: ./lab doctor
 
       # Runtime state is rebuilt on demand and must never be committed. A
       # committed database could carry a patched or partially patched schema,

@@ -3,6 +3,11 @@
 As with level 1, every suite builds its own tenants, users and tickets, with a
 password that appears nowhere else in the repository. Nothing here borrows the
 account the player is meant to find through OSINT.
+
+The tenants are described once, in WORLD below, and inserted by `testsupport`.
+The ids, the usernames and the password stay here, because they belong to this
+level alone: an account named in one level's conftest must not turn up in
+another's.
 """
 
 import sys
@@ -14,14 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from app import create_app  # noqa: E402
-from app.db import (  # noqa: E402
-    create_customer,
-    create_ticket,
-    create_user,
-    get_db,
-    hash_password,
-)
+from testsupport import Customer, Ticket, User, World, build_lab  # noqa: E402
 
 OWNER_USERNAME = "api.fixture.owner"
 OTHER_USERNAME = "api.fixture.other"
@@ -34,84 +32,70 @@ FOREIGN_CUSTOMER_ID = 9102
 OWN_TICKET_ID = 9101
 FOREIGN_TICKET_ID = 9102
 
-
-def _build_fixtures(conn):
-    create_customer(
-        conn,
-        name="API Fixture Tenant A",
-        created_at="2026-09-01T09:00:00",
-        customer_id=OWN_CUSTOMER_ID,
-    )
-    create_customer(
-        conn,
-        name="API Fixture Tenant B",
-        created_at="2026-09-01T09:00:00",
-        customer_id=FOREIGN_CUSTOMER_ID,
-    )
-
-    create_user(
-        conn,
-        username=OWNER_USERNAME,
-        password_hash=hash_password(SHARED_PASSWORD),
-        role="customer",
-        display_name="API Fixture Owner",
-        created_at="2026-09-01T09:05:00",
-        customer_id=OWN_CUSTOMER_ID,
-        user_id=9101,
-    )
-    create_user(
-        conn,
-        username=OTHER_USERNAME,
-        password_hash=hash_password(SHARED_PASSWORD),
-        role="customer",
-        display_name="API Fixture Other",
-        created_at="2026-09-01T09:06:00",
-        customer_id=FOREIGN_CUSTOMER_ID,
-        user_id=9102,
-    )
-    create_user(
-        conn,
-        username=AGENT_USERNAME,
-        password_hash=hash_password(SHARED_PASSWORD),
-        role="agent",
-        display_name="API Fixture Agent",
-        created_at="2026-09-01T09:07:00",
-        customer_id=None,
-        user_id=9103,
-    )
-
-    create_ticket(
-        conn,
-        customer_id=OWN_CUSTOMER_ID,
-        subject="API fixture ticket A",
-        body="Owned by the first fixture tenant.",
-        status="open",
-        priority="normal",
-        created_at="2026-09-02T10:00:00",
-        ticket_id=OWN_TICKET_ID,
-    )
-    create_ticket(
-        conn,
-        customer_id=FOREIGN_CUSTOMER_ID,
-        subject="API fixture ticket B",
-        body="Belongs to the second fixture tenant.",
-        status="open",
-        priority="high",
-        created_at="2026-09-02T11:00:00",
-        ticket_id=FOREIGN_TICKET_ID,
-    )
-
-    conn.commit()
+WORLD = World(
+    customers=[
+        Customer(id=OWN_CUSTOMER_ID, name="API Fixture Tenant A", created_at="2026-09-01T09:00:00"),
+        Customer(
+            id=FOREIGN_CUSTOMER_ID,
+            name="API Fixture Tenant B",
+            created_at="2026-09-01T09:00:00",
+        ),
+    ],
+    users=[
+        User(
+            id=9101,
+            username=OWNER_USERNAME,
+            password=SHARED_PASSWORD,
+            role="customer",
+            display_name="API Fixture Owner",
+            created_at="2026-09-01T09:05:00",
+            customer_id=OWN_CUSTOMER_ID,
+        ),
+        User(
+            id=9102,
+            username=OTHER_USERNAME,
+            password=SHARED_PASSWORD,
+            role="customer",
+            display_name="API Fixture Other",
+            created_at="2026-09-01T09:06:00",
+            customer_id=FOREIGN_CUSTOMER_ID,
+        ),
+        User(
+            id=9103,
+            username=AGENT_USERNAME,
+            password=SHARED_PASSWORD,
+            role="agent",
+            display_name="API Fixture Agent",
+            created_at="2026-09-01T09:07:00",
+        ),
+    ],
+    tickets=[
+        Ticket(
+            id=OWN_TICKET_ID,
+            customer_id=OWN_CUSTOMER_ID,
+            subject="API fixture ticket A",
+            body="Owned by the first fixture tenant.",
+            status="open",
+            priority="normal",
+            created_at="2026-09-02T10:00:00",
+        ),
+        Ticket(
+            id=FOREIGN_TICKET_ID,
+            customer_id=FOREIGN_CUSTOMER_ID,
+            subject="API fixture ticket B",
+            body="Belongs to the second fixture tenant.",
+            status="open",
+            priority="high",
+            created_at="2026-09-02T11:00:00",
+        ),
+    ],
+)
 
 
 @pytest.fixture(autouse=True)
 def lab(tmp_path, monkeypatch):
     """A fresh application and database for every test."""
-    monkeypatch.setenv("LAB_DB_PATH", str(tmp_path / "lab-test.db"))
-    application = create_app()
-    with application.app_context():
-        _build_fixtures(get_db())
-    return application
+    return build_lab(tmp_path, monkeypatch, WORLD)
 
 
 @pytest.fixture

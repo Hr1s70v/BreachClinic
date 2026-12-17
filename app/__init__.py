@@ -2,7 +2,7 @@
 
 from flask import Flask
 
-from . import auth, config, db, levels, tickets
+from . import auth, config, db, levels, nav, tickets
 
 
 def create_app():
@@ -10,6 +10,7 @@ def create_app():
     app.config["SECRET_KEY"] = config.ensure_secret_key()
 
     db.init_app(app)
+    nav.init_app(app)
 
     app.register_blueprint(auth.bp)
     app.register_blueprint(tickets.bp)
@@ -17,6 +18,6 @@ def create_app():
     levels.load_levels(app)
 
     with app.app_context():
-        db.bootstrap(levels.enabled_level_seeds())
+        db.bootstrap(levels.enabled_level_contributions())
 
     return app

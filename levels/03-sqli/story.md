@@ -1,8 +1,9 @@
 # Assessment Note 03
 
-The last release of LumenDesk added a search box.
+The release before last added a search box to LumenDesk. The last one added a
+status filter beside it, and that is the version customers are running.
 
-Support had wanted one for years, and they have been showing it to customers
+Support had wanted the box for years, and they have been showing it to customers
 ever since it shipped. A customer types a word into it, and the platform goes
 through their tickets and hands back the ones that match.
 

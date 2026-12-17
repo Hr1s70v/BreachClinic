@@ -5,12 +5,14 @@
 <section class="card">
   <div class="card-head">
     <h1>{% if user['role'] == 'agent' %}All tickets{% else %}Your tickets{% endif %}</h1>
-    {# Linked by URL, not by endpoint name, for the same reason the rows below
-       are: the search screen belongs to a level, and the core must not depend
-       on that level being present. #}
+    {# The links here belong to levels, so they are registered rather than
+       written down: the core must not name a screen that only exists while a
+       level is enabled. See app/nav.py. #}
     <p class="muted">
       {{ tickets | length }} open record{{ '' if tickets | length == 1 else 's' }}
-      &middot; <a href="/tickets/search">Search</a>
+      {%- for entry in nav_entries %}
+      &middot; <a href="{{ entry.url }}">{{ entry.label }}</a>
+      {%- endfor %}
     </p>
   </div>
 

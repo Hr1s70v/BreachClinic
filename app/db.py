@@ -1,9 +1,12 @@
 """SQLite storage for LumenDesk.
 
-The schema and the row helpers live here. Seed data does not: it belongs to the
-levels, and reaches this module through `bootstrap`.
+The core schema and the row helpers live here. Seed data does not: it belongs to
+the levels, and reaches this module through `bootstrap`, along with any tables a
+level declares of its own. The core's four tables are core-owned — a level adds
+to them, it does not alter them.
 """
 
+import re
 import sqlite3
 from pathlib import Path
 
@@ -139,6 +142,10 @@ def apply_seed(conn, seed):
     Seed files carry password hashes, never plaintext passwords, so that the lab
     repository does not hand out a credential the player is meant to find
     through OSINT.
+
+    The four friendly keys cover the core's tables, which is all most levels
+    need. A level that owns a table of its own seeds it through `rows`, keyed by
+    table name, with the seed file's own column names — see `insert_rows`.
     """
     for row in seed.get("customers", []):
         create_customer(
@@ -182,9 +189,63 @@ def apply_seed(conn, seed):
             comment_id=row.get("id"),
         )
 
+    for table, rows in seed.get("rows", {}).items():
+        insert_rows(conn, table, rows)
 
-def bootstrap(seeds):
+
+# A table or column name goes into the statement as text, since SQLite has no
+# placeholder for an identifier. Names come from a level's own seed file rather
+# than from a request, so this is not an injection route — but a lab that teaches
+# where untrusted text may go should not paste unchecked text into SQL anywhere,
+# including here.
+IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def insert_rows(conn, table, rows):
+    """Insert rows into a table the core helpers do not know about.
+
+    The seed file names the columns, so a level can seed a table it declared in
+    its own `schema.sql` without the core learning what that table is. Values are
+    bound; only the names are pasted in, and only after being checked.
+    """
+    if not IDENTIFIER.match(table):
+        raise ValueError(f"seed names a table that is not an identifier: {table!r}")
+
+    for row in rows:
+        columns = list(row)
+        for column in columns:
+            if not IDENTIFIER.match(column):
+                raise ValueError(
+                    f"seed for {table} names a column that is not an identifier: {column!r}"
+                )
+        conn.execute(
+            f"INSERT INTO {table} ({', '.join(columns)})"
+            f" VALUES ({', '.join('?' for _ in columns)})",
+            tuple(row[column] for column in columns),
+        )
+
+
+def apply_schema(conn, path):
+    """Run a level's own schema file, after the core schema.
+
+    A level that needs a table of its own declares it beside its routes rather
+    than editing this module, which is what keeps a level removable: delete the
+    directory and the table it would have created is never created. See
+    CONTRACT.md §7 and docs/design/levels.md.
+    """
+    conn.executescript(Path(path).read_text(encoding="utf-8"))
+
+
+def bootstrap(contributions):
     """Create the schema and load seed data, if the database is still empty.
+
+    Each contribution is one level's share of the database:
+
+        {"schema": Path | None, "seed": dict | None}
+
+    Tables go in first, every level's, then the rows. Two passes rather than one
+    so that a level's rows may reference a table another level declared — the
+    core's tables and the levels' tables all exist before anything is inserted.
 
     Returns True when it built the database, False when it left an existing one
     alone.
@@ -194,7 +255,16 @@ def bootstrap(seeds):
         return False
 
     conn.executescript(SCHEMA)
-    for seed in seeds:
-        apply_seed(conn, seed)
+
+    for contribution in contributions:
+        schema = contribution.get("schema")
+        if schema:
+            apply_schema(conn, schema)
+
+    for contribution in contributions:
+        seed = contribution.get("seed")
+        if seed:
+            apply_seed(conn, seed)
+
     conn.commit()
     return True
