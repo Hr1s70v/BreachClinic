@@ -45,6 +45,7 @@ python3 -m venv .venv
 ```sh
 ./lab status              # the engagement, and how far you have got
 ./lab check 1             # verify that you have fixed level 1 correctly
+./lab check 2             # and level 2, when you get there
 ./lab reset               # rebuild the database, keep your patch
 ./lab reset --hard        # also revert the source to the last commit
 ```
