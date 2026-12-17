@@ -11,12 +11,19 @@ jobs:
     name: Level suites
     runs-on: ubuntu-latest
 
-    steps:
-      - uses: actions/checkout@v4
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.12 is what the Dockerfile pins; 3.14 is what the lab is developed
+        # against. Both should stay green.
+        python-version: ["3.12", "3.14"]
 
-      - uses: actions/setup-python@v5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: pip install -r requirements.txt
