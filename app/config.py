@@ -26,14 +26,17 @@ def db_path() -> Path:
     return DATA_DIR / "lumendesk.db"
 
 
-def ensure_secret_key() -> str:
-    """Return a persistent, locally generated session key.
+def persisted_secret(name: str) -> str:
+    """Return a persistent, locally generated secret.
 
-    Generated once and stored beside the database rather than committed, so a
-    session cannot be forged by anyone who has read the source, and so that
-    sessions survive the reloader restarting the process.
+    Generated once and stored beside the database rather than committed, so the
+    value cannot be read out of the source and so that it survives the reloader
+    restarting the process. `name` selects which secret, so two uses never share
+    a value by accident.
+
+    Anything that needs a key the source must not contain should come from here.
     """
-    key_path = db_path().parent / ".secret"
+    key_path = db_path().parent / ("." + name)
     key_path.parent.mkdir(parents=True, exist_ok=True)
     if key_path.is_file():
         existing = key_path.read_text(encoding="utf-8").strip()
@@ -43,3 +46,8 @@ def ensure_secret_key() -> str:
     value = secrets.token_hex(32)
     key_path.write_text(value, encoding="utf-8")
     return value
+
+
+def ensure_secret_key() -> str:
+    """The session key for the web application."""
+    return persisted_secret("secret")
