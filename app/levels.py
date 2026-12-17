@@ -70,10 +70,17 @@ def load_levels(app):
 
 
 def enabled_level_seeds():
-    """Seed data contributed by the enabled levels, in level order."""
+    """Seed data contributed by the enabled levels, in level order.
+
+    A level that adds no data of its own either omits the field or sets it to
+    null; both mean the same thing.
+    """
     seeds = []
     for meta in enabled_levels():
-        seed_path = meta["_dir"] / meta["seed"]
+        seed_name = meta.get("seed")
+        if not seed_name:
+            continue
+        seed_path = meta["_dir"] / seed_name
         if seed_path.is_file():
             with seed_path.open(encoding="utf-8") as handle:
                 seeds.append(json.load(handle))
