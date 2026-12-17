@@ -67,7 +67,8 @@ h2 { font-size: 15px; margin: 0 0 12px; }
 .form { display: flex; flex-direction: column; gap: 6px; margin-top: 18px; }
 .form label { font-size: 13px; font-weight: 550; margin-top: 8px; }
 
-.form input {
+.form input,
+.form select {
   padding: 9px 11px;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -75,7 +76,8 @@ h2 { font-size: 15px; margin: 0 0 12px; }
   background: #fcfcfd;
 }
 
-.form input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.form input:focus,
+.form select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
 .form button {
   margin-top: 16px;

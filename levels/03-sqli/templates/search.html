@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Search &middot; LumenDesk{% endblock %}
+
+{% block content %}
+<section class="card">
+  <p class="crumb"><a href="/tickets">&larr; Back to tickets</a></p>
+
+  <div class="card-head">
+    <h1>Search tickets</h1>
+    <p class="muted">
+      {% if user['role'] == 'agent' %}
+        Matches are drawn from every customer's tickets.
+      {% else %}
+        Matches are drawn from the tickets on your account.
+      {% endif %}
+    </p>
+  </div>
+
+  <form method="get" action="/tickets/search" class="form">
+    <label for="q">Text</label>
+    <input id="q" name="q" value="{{ term }}" placeholder="Subject or message text" autofocus>
+
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="">Any status</option>
+      {% for name in statuses %}
+        <option value="{{ name }}"{% if name == status %} selected{% endif %}>{{ name }}</option>
+      {% endfor %}
+    </select>
+
+    <button type="submit">Search</button>
+  </form>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>
+      {% if term or status %}Search results{% else %}All tickets{% endif %}
+      &middot; {{ tickets | length }}
+      record{{ '' if tickets | length == 1 else 's' }}
+    </h2>
+    {% if term %}
+      <p class="muted">Matching &ldquo;{{ term }}&rdquo;{% if status %} with status {{ status }}{% endif %}.</p>
+    {% elif status %}
+      <p class="muted">With status {{ status }}.</p>
+    {% endif %}
+  </div>
+
+  {% if tickets %}
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>Ref</th>
+          <th>Subject</th>
+          <th>Customer</th>
+          <th>Status</th>
+          <th>Priority</th>
+          <th>Opened</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ticket in tickets %}
+          <tr>
+            <td><a href="/tickets/{{ ticket['id'] }}">#{{ '%04d' % ticket['id'] }}</a></td>
+            <td>{{ ticket['subject'] }}</td>
+            <td>{{ ticket['customer_name'] }}</td>
+            <td><span class="pill">{{ ticket['status'] }}</span></td>
+            <td>{{ ticket['priority'] }}</td>
+            <td class="muted">{{ ticket['created_at'][:10] }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Nothing matched. Try a shorter term, or check the status filter.</p>
+  {% endif %}
+</section>
+{% endblock %}

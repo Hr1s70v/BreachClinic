@@ -5,7 +5,13 @@
 <section class="card">
   <div class="card-head">
     <h1>{% if user['role'] == 'agent' %}All tickets{% else %}Your tickets{% endif %}</h1>
-    <p class="muted">{{ tickets | length }} open record{{ '' if tickets | length == 1 else 's' }}</p>
+    {# Linked by URL, not by endpoint name, for the same reason the rows below
+       are: the search screen belongs to a level, and the core must not depend
+       on that level being present. #}
+    <p class="muted">
+      {{ tickets | length }} open record{{ '' if tickets | length == 1 else 's' }}
+      &middot; <a href="/tickets/search">Search</a>
+    </p>
   </div>
 
   {% if tickets %}
