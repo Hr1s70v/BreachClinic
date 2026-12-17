@@ -1,0 +1,16 @@
+{
+  "id": 1,
+  "slug": "idor",
+  "name": "Ticket access control",
+  "vulnerability": "idor",
+  "enabled": true,
+  "requires": null,
+  "routes": "routes.py",
+  "seed": "seed.json",
+  "story": "story.md",
+  "findings": "findings.md",
+  "tests": {
+    "exploit": "tests/test_exploit.py",
+    "regression": "tests/test_regression.py"
+  }
+}

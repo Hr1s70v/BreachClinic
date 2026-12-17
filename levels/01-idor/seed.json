@@ -1,0 +1,125 @@
+{
+  "customers": [
+    { "id": 1, "name": "LumenSoft Sandbox", "created_at": "2026-01-12T09:00:00" },
+    { "id": 2, "name": "Northwind Logistics", "created_at": "2024-03-04T11:30:00" },
+    { "id": 3, "name": "Balkan Freight Partners", "created_at": "2025-07-19T14:05:00" }
+  ],
+
+  "users": [
+    {
+      "id": 1,
+      "username": "demo.customer",
+      "password_hash": "scrypt:32768:8:1$25DxK6gps3d27XsP$7dcdf1900df0e09b9b071e5c0bb8a1e38772160d0aa3903be7700425e5def1471cbba927229c035420b8b9c207d2cd146141eb29db4e4130067b7e8ba6b0568e",
+      "role": "customer",
+      "customer_id": 1,
+      "display_name": "LumenSoft Sandbox",
+      "created_at": "2026-01-12T09:04:00"
+    },
+    {
+      "id": 2,
+      "username": "desislava.todorova",
+      "password_hash": "scrypt:32768:8:1$4lNm5Rid38qsgzGK$76d29977e2aedf6b8028b409b53d7785ea76d354c4d341bcbdfaec73f20cede24a2f5bf15115f5c19126fb21f992c48234c31a2c67180ea2fd7d935c52644a28",
+      "role": "agent",
+      "customer_id": null,
+      "display_name": "Desislava Todorova",
+      "created_at": "2019-06-02T08:15:00"
+    }
+  ],
+
+  "tickets": [
+    {
+      "id": 1041,
+      "customer_id": 1,
+      "subject": "Cannot export ticket history",
+      "body": "The CSV export on the ticket list returns a 500 for anything older than 90 days.\n\nWe are testing the export for a migration and it blocks us.",
+      "status": "open",
+      "priority": "normal",
+      "created_at": "2026-09-02T10:12:00"
+    },
+    {
+      "id": 1042,
+      "customer_id": 1,
+      "subject": "Sandbox webhook not firing",
+      "body": "Our sandbox webhook endpoint stopped receiving events after the 4.2 upgrade. It works in our staging tenant.",
+      "status": "closed",
+      "priority": "low",
+      "created_at": "2026-06-21T15:47:00"
+    },
+    {
+      "id": 1043,
+      "customer_id": 2,
+      "subject": "Invoice INV-2026-0418 total is wrong",
+      "body": "Our invoice INV-2026-0418 came in at 6,180 EUR, but the renewed rate we agreed with Simeon is 4,410 EUR for the 40 seat tier.\n\nNorthwind's negotiated discount is 38% until March 2027 and it looks like it was not applied to this invoice. Please confirm before we forward it to our finance team.\n\nTodor Kamenov\nNorthwind Logistics",
+      "status": "open",
+      "priority": "high",
+      "created_at": "2026-10-14T09:38:00"
+    },
+    {
+      "id": 1044,
+      "customer_id": 2,
+      "subject": "SSO metadata refresh after certificate rotation",
+      "body": "We rotated our SAML signing certificate on Sunday. Please refresh the metadata on your side so our users stop seeing the expired certificate warning.",
+      "status": "pending",
+      "priority": "normal",
+      "created_at": "2026-08-30T13:20:00"
+    },
+    {
+      "id": 1045,
+      "customer_id": 3,
+      "subject": "Bulk import stalls on 5k rows",
+      "body": "The bulk ticket import stops at roughly 5,000 rows with no error in the UI. The browser console shows a gateway timeout.",
+      "status": "open",
+      "priority": "normal",
+      "created_at": "2026-10-02T11:05:00"
+    },
+    {
+      "id": 1046,
+      "customer_id": 2,
+      "subject": "Contract renewal, 40 seats",
+      "body": "Confirming we are renewing at 40 seats for another year. Simeon has the paperwork.",
+      "status": "closed",
+      "priority": "normal",
+      "created_at": "2026-07-11T16:02:00"
+    },
+    {
+      "id": 1047,
+      "customer_id": 3,
+      "subject": "Password reset email delay",
+      "body": "Reset emails are taking about 20 minutes to arrive. Two of our dispatchers were locked out this morning.",
+      "status": "closed",
+      "priority": "low",
+      "created_at": "2026-05-08T07:41:00"
+    }
+  ],
+
+  "comments": [
+    {
+      "id": 1,
+      "ticket_id": 1043,
+      "author": "Desislava Todorova",
+      "body": "Confirmed. The discount was applied to the wrong contract line. Reissuing INV-2026-0418 at 4,410 EUR. Apologies, this should not have gone out.",
+      "created_at": "2026-10-15T08:12:00"
+    },
+    {
+      "id": 2,
+      "ticket_id": 1043,
+      "author": "Simeon Angelov",
+      "body": "Rate card corrected on our side. Northwind stays at the 38% tier through March 2027.",
+      "created_at": "2026-10-15T09:55:00"
+    },
+    {
+      "id": 3,
+      "ticket_id": 1041,
+      "author": "Desislava Todorova",
+      "body": "Thanks for the report. Reproduced on our side, it is with engineering.",
+      "created_at": "2026-09-03T12:30:00"
+    },
+    {
+      "id": 4,
+      "ticket_id": 1044,
+      "author": "Georgi Stoyanov",
+      "body": "Metadata refreshed, certificate warning should clear within the hour.",
+      "created_at": "2026-08-31T10:05:00"
+    }
+  ]
+}
