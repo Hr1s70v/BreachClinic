@@ -18,9 +18,20 @@ You will land on a sign in page. You do not have an account.
 ./lab status
 ```
 
-That prints the brief: who the client is, what they have asked for, and what you
-are not allowed to touch. It takes a minute and it explains why the next step is
-the next step.
+That prints the engagement — who the client is, what they have asked for, what
+you are not allowed to touch — and then the brief for the level you are on. It
+takes a minute, and it explains why the next step is the next step.
+
+Each level opens with one of those briefs. It tells you what the client is asking
+you to establish, not where the weakness is or how to fix it. Read it: it is the
+only thing that tells you what you are meant to be looking at.
+
+To read one again, or to read ahead to a level you have not reached:
+
+```sh
+./lab brief        # the level you are on
+./lab brief 2      # any level by number
+```
 
 ---
 

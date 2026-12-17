@@ -43,7 +43,8 @@ python3 -m venv .venv
 ## The lab command
 
 ```sh
-./lab status              # the engagement, and how far you have got
+./lab status              # the engagement, your progress, and this level's brief
+./lab brief 2             # re-read a level's brief on its own
 ./lab check 1             # verify that you have fixed level 1 correctly
 ./lab check 2             # and level 2, when you get there
 ./lab reset               # rebuild the database, keep your patch
