@@ -1,0 +1,16 @@
+{
+  "id": 2,
+  "slug": "jwt",
+  "name": "API token signing",
+  "vulnerability": "hardcoded-key",
+  "enabled": true,
+  "requires": 1,
+  "seed": null,
+  "routes": "routes.py",
+  "story": "story.md",
+  "findings": "findings.md",
+  "tests": {
+    "exploit": "tests/test_exploit.py",
+    "regression": "tests/test_regression.py"
+  }
+}
