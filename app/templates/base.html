@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}LumenDesk{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('tickets.list_tickets') }}">LumenDesk</a>
+    <nav class="topnav">
+      {% if user %}
+        <span class="who">{{ user['display_name'] }}</span>
+        <a href="{{ url_for('auth.logout') }}">Sign out</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main class="page">
+    {% for message in get_flashed_messages() %}
+      <p class="flash">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <p>
+      LumenDesk is a product of LumenSoft &middot;
+      <a href="https://hr1s70v.github.io/LumenSoft/">lumensoft</a> &middot;
+      <a href="https://hr1s70v.github.io/LumenSoft/docs/">Documentation</a> &middot;
+      <a href="https://github.com/Hr1s70v/LumenSoft">Source</a>
+    </p>
+    <p class="fine">LumenDesk 4.2.1 &middot; Support &lt;support@lumensoft.example&gt;</p>
+  </footer>
+</body>
+</html>

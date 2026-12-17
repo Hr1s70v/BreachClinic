@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Sign in &middot; LumenDesk{% endblock %}
+
+{% block content %}
+<section class="card card-narrow">
+  <h1>Sign in</h1>
+  <p class="muted">Access your support tickets and account history.</p>
+
+  <form method="post" class="form">
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" autofocus required>
+
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+    <button type="submit">Sign in</button>
+  </form>
+
+  <p class="fine">
+    Trouble signing in? Contact your account manager, or see the
+    <a href="https://hr1s70v.github.io/LumenSoft/docs/">support documentation</a>.
+  </p>
+</section>
+{% endblock %}

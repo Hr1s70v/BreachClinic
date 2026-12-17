@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Tickets &middot; LumenDesk{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>{% if user['role'] == 'agent' %}All tickets{% else %}Your tickets{% endif %}</h1>
+    <p class="muted">{{ tickets | length }} open record{{ '' if tickets | length == 1 else 's' }}</p>
+  </div>
+
+  {% if tickets %}
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>Ref</th>
+          <th>Subject</th>
+          <th>Customer</th>
+          <th>Status</th>
+          <th>Priority</th>
+          <th>Opened</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ticket in tickets %}
+          <tr>
+            <td><a href="/tickets/{{ ticket['id'] }}">#{{ '%04d' % ticket['id'] }}</a></td>
+            <td>{{ ticket['subject'] }}</td>
+            <td>{{ ticket['customer_name'] }}</td>
+            <td><span class="pill">{{ ticket['status'] }}</span></td>
+            <td>{{ ticket['priority'] }}</td>
+            <td class="muted">{{ ticket['created_at'][:10] }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Nothing here yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
