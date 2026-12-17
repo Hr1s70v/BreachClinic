@@ -1,0 +1,387 @@
+#!/usr/bin/env python3
+"""The BreachClinic lab command.
+
+    ./lab status
+    ./lab check [level]
+    ./lab reset [--hard] [--forget]
+
+`check` is behaviour based. It runs two suites against your code: an exploit
+suite, which is expected to fail once you have patched the weakness, and a
+regression suite, which must keep passing. A failing exploit suite is reported
+as BLOCKED, because a failure there is the result you want.
+
+Nothing is compared against a stored solution. There is no stored solution.
+
+This script deliberately uses nothing but the standard library. Level metadata
+is read straight from the level directories, and the one task that needs the
+application itself, rebuilding the database, runs in a subprocess.
+"""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+LEVELS_DIR = PROJECT_ROOT / "levels"
+STATE_FILE = PROJECT_ROOT / ".lab" / "state.json"
+
+
+# ---------------------------------------------------------------- presentation
+
+BOLD = "\033[1m"
+DIM = "\033[2m"
+GREEN = "\033[32m"
+RED = "\033[31m"
+YELLOW = "\033[33m"
+OFF = "\033[0m"
+
+
+def colour(text, code):
+    if not sys.stdout.isatty():
+        return text
+    return f"{code}{text}{OFF}"
+
+
+def heading(text):
+    print(f"\n{colour(text, BOLD)}\n{'-' * len(text)}")
+
+
+def wrap(text, width=76, indent="  "):
+    words = text.split()
+    lines, current = [], ""
+    for word in words:
+        if len(current) + len(word) + 1 > width:
+            lines.append(current)
+            current = word
+        else:
+            current = f"{current} {word}".strip()
+    if current:
+        lines.append(current)
+    return "\n".join(indent + line for line in lines)
+
+
+def python_executable():
+    """The interpreter used for work that needs Flask and pytest."""
+    venv_python = PROJECT_ROOT / ".venv" / "bin" / "python"
+    if venv_python.exists():
+        return str(venv_python)
+    return sys.executable
+
+
+# --------------------------------------------------------------------- progress
+
+
+def load_state():
+    if STATE_FILE.is_file():
+        try:
+            return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            pass
+    return {"completed": []}
+
+
+def save_state(state):
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+
+# ------------------------------------------------------------------------ levels
+
+
+def read_levels():
+    """Every level on disk, read without importing the application."""
+    found = []
+    if not LEVELS_DIR.is_dir():
+        return found
+
+    for directory in sorted(p for p in LEVELS_DIR.iterdir() if p.is_dir()):
+        meta_path = directory / "level.json"
+        if not meta_path.is_file():
+            continue
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            print(colour(f"Skipping {directory.name}: unreadable level.json ({error})", YELLOW))
+            continue
+        meta["_dir"] = directory
+        found.append(meta)
+
+    return sorted(found, key=lambda meta: meta["id"])
+
+
+def enabled_levels():
+    return [meta for meta in read_levels() if meta.get("enabled")]
+
+
+def resolve_level(requested):
+    available = enabled_levels()
+
+    if not available:
+        print(colour("No enabled levels found on disk.", RED))
+        raise SystemExit(1)
+
+    if requested is not None:
+        for meta in available:
+            if meta["id"] == requested:
+                return meta
+        known = ", ".join(str(meta["id"]) for meta in available)
+        print(colour(f"No enabled level {requested}. Known levels: {known}", RED))
+        raise SystemExit(1)
+
+    completed = set(load_state()["completed"])
+    for meta in available:
+        if meta["id"] not in completed:
+            return meta
+    return available[-1]
+
+
+# ------------------------------------------------------------------------ suites
+
+
+def run_suite(path, extra=()):
+    if not path.is_file():
+        return None, f"missing suite: {path}"
+
+    command = [
+        python_executable(),
+        "-m",
+        "pytest",
+        str(path),
+        "-q",
+        "--no-header",
+        "-p",
+        "no:cacheprovider",
+        *extra,
+    ]
+    result = subprocess.run(command, cwd=PROJECT_ROOT, capture_output=True, text=True)
+    return result.returncode, result.stdout + result.stderr
+
+
+def failing_tests(output):
+    return re.findall(r"^FAILED (\S+)", output, flags=re.MULTILINE)
+
+
+def explain_exit(code):
+    return {
+        0: "all assertions passed",
+        1: "one or more assertions failed",
+        2: "the run was interrupted, or a suite failed to load",
+        3: "pytest hit an internal error",
+        4: "pytest was invoked incorrectly",
+        5: "no tests were collected",
+    }.get(code, f"exit status {code}")
+
+
+# ----------------------------------------------------------------------- commands
+
+
+def command_status(_args):
+    state = load_state()
+    completed = set(state["completed"])
+
+    print(colour("BreachClinic", BOLD))
+    print(wrap("A security assessment you perform against a lab that runs on this machine."))
+
+    if not completed:
+        brief = PROJECT_ROOT / "docs" / "engagement.md"
+        if brief.is_file():
+            heading("The engagement")
+            print(brief.read_text(encoding="utf-8").strip())
+    else:
+        heading("Completed")
+        for meta in enabled_levels():
+            if meta["id"] in completed:
+                print(f"  [x] {meta['id']}. {meta['name']}")
+
+    nxt = resolve_level(None)
+    heading("Next")
+    print(f"  {nxt['id']}. {nxt['name']}  {colour('(' + nxt['_dir'].name + ')', DIM)}")
+    print()
+    print(wrap(f"Run ./lab check {nxt['id']} when you believe it is fixed."))
+
+
+def command_check(args):
+    meta = resolve_level(args.level)
+    directory = meta["_dir"]
+
+    heading(f"Checking level {meta['id']}: {meta['name']}")
+
+    exploit_rc, exploit_out = run_suite(directory / meta["tests"]["exploit"])
+    regression_rc, regression_out = run_suite(directory / meta["tests"]["regression"])
+
+    if exploit_rc is None or regression_rc is None:
+        print(colour(f"  {exploit_rc or regression_rc}", RED))
+        raise SystemExit(1)
+
+    # The exploit suite asserts the weakness SUCCEEDS, so a failure is good news.
+    if exploit_rc == 1:
+        blocked = True
+        print(f"  exploit suite      {colour('BLOCKED', GREEN)}   the weakness no longer works")
+    elif exploit_rc == 0:
+        blocked = False
+        print(f"  exploit suite      {colour('STILL PRESENT', RED)}   the weakness still works")
+    else:
+        blocked = False
+        print(f"  exploit suite      {colour('COULD NOT RUN', YELLOW)}   {explain_exit(exploit_rc)}")
+
+    if regression_rc == 0:
+        preserved = True
+        print(f"  regression suite   {colour('PASSED', GREEN)}   normal functionality is intact")
+    elif regression_rc == 1:
+        preserved = False
+        print(f"  regression suite   {colour('FAILED', RED)}   you have broken something that worked")
+    else:
+        preserved = False
+        print(f"  regression suite   {colour('COULD NOT RUN', YELLOW)}   {explain_exit(regression_rc)}")
+
+    if exploit_rc not in (0, 1):
+        print()
+        print(wrap("The exploit suite could not be evaluated. Fix the error above and run the check again."))
+        print(colour(exploit_out.strip()[-800:], DIM))
+        raise SystemExit(1)
+
+    if not blocked:
+        print()
+        print(wrap("The weakness is still reachable. Nothing to do yet but keep looking."))
+        raise SystemExit(1)
+
+    if not preserved:
+        print()
+        print(wrap(
+            "The weakness is blocked, but the application no longer behaves correctly. "
+            "A refusal is a fix. A broken endpoint is not."
+        ))
+        for name in failing_tests(regression_out)[:8]:
+            print(colour(f"  broke: {name}", DIM))
+        raise SystemExit(1)
+
+    state = load_state()
+    already = meta["id"] in state["completed"]
+    if not already:
+        state["completed"].append(meta["id"])
+        state["completed"].sort()
+        save_state(state)
+
+    heading("Passed")
+    print(wrap(
+        f"{meta['name']} is fixed. The weakness is blocked and the application still works. "
+        "Your patch stays where it is and nothing is reverted."
+    ))
+    if not already:
+        print()
+        print(wrap(
+            "Progress recorded. The write up for this level is in "
+            f"levels/{directory.name}/findings.md"
+        ))
+
+    remaining = [m for m in enabled_levels() if m["id"] not in set(state["completed"])]
+    print()
+    if remaining:
+        print(wrap(f"Next up: level {remaining[0]['id']}, {remaining[0]['name']}."))
+    else:
+        print(wrap("That is every level currently wired up. Nothing further is on disk yet."))
+
+
+def revert_source():
+    """Revert the application source to the last commit, if there is one."""
+    paths = [name for name in ("app", "levels", "lab", "run.py") if (PROJECT_ROOT / name).exists()]
+    if not paths:
+        return None
+
+    head = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if head.returncode != 0:
+        return None
+
+    subprocess.run(
+        ["git", "checkout", "--", *paths],
+        cwd=PROJECT_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return paths
+
+
+def rebuild_database():
+    result = subprocess.run(
+        [python_executable(), "-c", "from app import create_app; create_app()"],
+        cwd=PROJECT_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    return result
+
+
+def command_reset(args):
+    heading("Reset")
+
+    database = PROJECT_ROOT / "data" / "lumendesk.db"
+    if database.is_file():
+        database.unlink()
+        print(f"  removed {database.relative_to(PROJECT_ROOT)}")
+    else:
+        print("  database was already absent")
+
+    if args.forget and STATE_FILE.is_file():
+        STATE_FILE.unlink()
+        print("  progress cleared")
+
+    if args.hard:
+        reverted = revert_source()
+        if reverted is None:
+            print(colour("  source not reverted: there is no commit to revert to yet", YELLOW))
+            print(wrap("Once this repository has an initial commit, --hard restores the shipped source from it."))
+        else:
+            print(f"  reverted {len(reverted)} source path(s) to the last commit")
+
+    result = rebuild_database()
+    if result.returncode != 0:
+        print(colour("  the database could not be rebuilt", RED))
+        print(colour((result.stderr or result.stdout).strip()[-800:], DIM))
+        raise SystemExit(1)
+
+    print("  database rebuilt and reseeded")
+
+    if not args.forget:
+        print()
+        print(wrap("Your patch and your recorded progress are untouched."))
+
+
+# --------------------------------------------------------------------------- main
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="lab", description="BreachClinic lab command.")
+    sub = parser.add_subparsers(dest="command")
+
+    sub.add_parser("status", help="show the engagement and your progress")
+
+    check = sub.add_parser("check", help="verify that a level is patched correctly")
+    check.add_argument("level", nargs="?", type=int, help="level number, defaults to the next one")
+
+    reset = sub.add_parser("reset", help="restore the lab to a clean state")
+    reset.add_argument("--hard", action="store_true", help="also revert the application source")
+    reset.add_argument("--forget", action="store_true", help="also clear recorded progress")
+
+    args = parser.parse_args()
+
+    if args.command == "status":
+        command_status(args)
+    elif args.command == "check":
+        command_check(args)
+    elif args.command == "reset":
+        command_reset(args)
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()
