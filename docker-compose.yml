@@ -1,0 +1,16 @@
+# The official way to run the lab. See CONTRACT.md section 6.
+#
+# The source tree is bind mounted over the image, so the code you edit on the
+# host is the code that is running, and the reloader picks your patch up without
+# a restart. The database lives in the same tree, which is what lets `./lab
+# reset` on the host act on the database the container is actually using.
+
+services:
+  lumendesk:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/lab
+    working_dir: /lab
+    command: python run.py
