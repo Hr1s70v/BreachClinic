@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  suites:
+    name: Level suites
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # The regression suite must pass in every state, patched or not. A failure
+      # here means something other than the level's weakness has broken.
+      - name: Regression suite
+        run: python -m pytest levels/01-idor/tests/test_regression.py -q
+
+      # The exploit suite PASSING is the expected result for this repository.
+      #
+      # The published state of the lab is deliberately vulnerable: a level that
+      # shipped already fixed would have nothing to teach. This step exists to
+      # catch that mistake, so it asserts the weakness is still reachable.
+      #
+      # If you have patched the level and are seeing this job fail, that is the
+      # job working correctly. Do not "fix" it by weakening the suite.
+      - name: Exploit suite — the shipped level must still be exploitable
+        run: python -m pytest levels/01-idor/tests/test_exploit.py -q
+
+      # Belt and braces on the same property, driven through the player's own
+      # command line. Exit code 1 means "still vulnerable", which is correct.
+      - name: The lab command reports the level as unpatched
+        run: |
+          set +e
+          ./lab check 1
+          code=$?
+          set -e
+          if [ "$code" -ne 1 ]; then
+            echo "::error::expected ./lab check 1 to exit 1 (level still vulnerable), got $code"
+            exit 1
+          fi
+
+      # Runtime state is rebuilt on demand and must never be committed. A
+      # committed database could carry a patched or partially patched schema,
+      # and .lab/state.json would ship someone else's progress.
+      - name: Runtime artefacts must not be tracked
+        run: |
+          tracked=$(git ls-files | grep -E '^(data/|\.lab/)' || true)
+          if [ -n "$tracked" ]; then
+            echo "::error::runtime state is tracked:"
+            echo "$tracked"
+            exit 1
+          fi
+
+      # Guards CONTRACT.md §4. There is no reference patch in this repository,
+      # and there must never be one, in any form.
+      - name: No solution artefacts
+        run: |
+          found=$(git ls-files | grep -Ei '\.(patch|diff|rej|orig)$|(^|/)(solution|reference|answer)' || true)
+          if [ -n "$found" ]; then
+            echo "::error::possible solution artefacts are tracked:"
+            echo "$found"
+            exit 1
+          fi
+
+      - name: The lab command runs
+        run: ./lab status
