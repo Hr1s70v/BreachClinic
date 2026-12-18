@@ -64,8 +64,14 @@ def _import_from_level(level_dir, relative_path):
     return module
 
 
-def load_levels(app):
-    """Attach every enabled level's routes to the application."""
+def load_levels(app, application=levelmeta.CORE_APPLICATION):
+    """Attach the enabled levels that belong to one application.
+
+    The chain is evaluated over every level on disk, not over the levels of one
+    application: level 4 attaches to the portal and requires level 3, which
+    attaches to the core, and a chain that could only be satisfied inside a
+    single application would call that level stranded.
+    """
     levels = all_levels()
 
     for meta, missing in levelmeta.stranded(levels):
@@ -75,7 +81,7 @@ def load_levels(app):
             ", ".join(str(level_id) for level_id in missing),
         )
 
-    for meta in levelmeta.loadable(levels):
+    for meta in levelmeta.for_application(levelmeta.loadable(levels), application):
         module = _import_from_level(meta["_dir"], meta["routes"])
         module.register(app)
 
@@ -112,6 +118,12 @@ def enabled_level_contributions():
     `db.apply_seed`, and a level that needs a table of its own declares it in a
     `schema.sql` beside its routes. Either way the table arrives with the level
     and leaves with it. See docs/design/levels.md.
+
+    Every enabled level contributes, whichever application it attaches to. The
+    two applications share one database, and the database is built once — by
+    whichever of them starts first. A contribution list filtered by application
+    would leave the other application's tables uncreated, and the failure would
+    depend on the order the two containers happened to come up in.
     """
     contributions = []
     for meta in enabled_levels():

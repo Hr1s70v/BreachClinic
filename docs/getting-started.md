@@ -6,9 +6,21 @@
 docker compose up
 ```
 
-The application comes up on <http://localhost:8000>.
+Three services come up, and two of them are applications:
 
-You will land on a sign in page. You do not have an account.
+```
+LumenDesk     the customer support platform    http://localhost:8000
+LumenPortal   LumenSoft's internal estate      http://localhost:8001
+```
+
+Levels 1 to 3 are played against LumenDesk. Level 4 is played somewhere else:
+LumenPortal, the systems LumenSoft runs for itself. It is not published
+directly. It sits on a network with no route off the compose network, and a
+small nginx container publishes port 8001 and forwards to it. That is why the
+estate has an address of its own, and why it is not the same address as
+everything before it.
+
+LumenDesk opens on a sign in page. You do not have an account.
 
 ---
 
@@ -25,6 +37,12 @@ takes a minute, and it explains why the next step is the next step.
 Each level opens with one of those briefs. It tells you what the client is asking
 you to establish, not where the weakness is or how to fix it. Read it: it is the
 only thing that tells you what you are meant to be looking at.
+
+If the level you are on is played against LumenPortal rather than LumenDesk,
+`./lab status` says so, and prints the address to reach it at. `./lab brief`
+prints the same note for any level. The estate is the first thing in this
+project that is not at the same address as everything before it, and a level
+whose application you cannot find is a level you cannot start.
 
 To read one again, or to read ahead to a level you have not reached:
 
@@ -48,6 +66,10 @@ The application itself is a reasonable place to start looking. So is the
 company's public footprint, if you can find it.
 
 When you have a working account, sign in.
+
+Level 4 moves the work to LumenPortal, which is a different front door and not
+the one this section is about. Its brief is the one that tells you what the
+assessment is asking for there.
 
 ---
 

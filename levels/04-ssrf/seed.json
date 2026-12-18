@@ -1,0 +1,51 @@
+{
+  "rows": {
+    "notification_endpoints": [
+      {
+        "customer_id": 1,
+        "endpoint": "http://hooks.sandbox.example/lumen/wh_8c1f4a2d",
+        "updated_at": "2026-09-02T10:20:00"
+      },
+      {
+        "customer_id": 2,
+        "endpoint": "https://hooks.northwind.example/lumen/wh_3b7e9d10",
+        "updated_at": "2026-10-14T09:41:00"
+      },
+      {
+        "customer_id": 3,
+        "endpoint": "https://inbound.bfp.example/lumen/wh_5a2c8f63",
+        "updated_at": "2025-11-30T16:02:00"
+      }
+    ],
+
+    "integration_checks": [
+      {
+        "id": 1,
+        "customer_id": 3,
+        "endpoint": "https://inbound.bfp.example/lumen/wh_5a2c8f63",
+        "outcome": "reachable",
+        "detail": "200 OK\n{\"status\":\"ok\"}",
+        "checked_by": 2,
+        "checked_at": "2026-10-27T11:18:00"
+      },
+      {
+        "id": 2,
+        "customer_id": 2,
+        "endpoint": "https://hooks.northwind.example/lumen/wh_3b7e9d10",
+        "outcome": "reachable",
+        "detail": "200 OK\n{\"received\":true}",
+        "checked_by": 2,
+        "checked_at": "2026-10-30T15:02:00"
+      },
+      {
+        "id": 3,
+        "customer_id": 1,
+        "endpoint": "http://hooks.sandbox.example/lumen/wh_8c1f4a2d",
+        "outcome": "unreachable",
+        "detail": "[Errno -2] Name or service not known",
+        "checked_by": 2,
+        "checked_at": "2026-11-01T08:47:00"
+      }
+    ]
+  }
+}

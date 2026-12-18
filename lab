@@ -51,6 +51,15 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 LEVELS_DIR = PROJECT_ROOT / "levels"
 STATE_FILE = PROJECT_ROOT / ".lab" / "state.json"
 
+# Where each application is reached. `docker-compose.yml` publishes these, and
+# the estate's is the gateway's rather than the portal's own — the portal sits
+# on an internal network and has no published port. See
+# docs/design/internal-estate.md in the workspace.
+APPLICATIONS = {
+    "core": {"name": "LumenDesk", "address": "http://localhost:8000"},
+    "portal": {"name": "LumenPortal", "address": "http://localhost:8001"},
+}
+
 
 def load_levelmeta():
     """The shared level metadata module, loaded without the application.
@@ -249,6 +258,33 @@ def print_story(meta):
     return print_document(meta, "story")
 
 
+def application_of(meta):
+    """Which application a level attaches to. The core one unless it says otherwise."""
+    return meta.get("app") or "core"
+
+
+def print_application(meta):
+    """Say where a level's application is reached, when it is not the usual one.
+
+    Levels 1 to 3 are all at the same address, and repeating it every time would
+    be noise. The internal estate is the first thing in this project that is
+    somewhere else, and a player who cannot find the application cannot start
+    the level.
+    """
+    application = application_of(meta)
+    if application == "core":
+        return
+    where = APPLICATIONS.get(application)
+    if where is None:
+        return
+    print()
+    print(wrap(
+        f"This level is played against {where['name']}, the internal estate, "
+        f"at {where['address']}. Start the lab with docker compose up -d if you "
+        "have not already."
+    ))
+
+
 # ------------------------------------------------------------------------ suites
 
 JUNIT_REPORT = PROJECT_ROOT / ".lab" / "junit.xml"
@@ -409,6 +445,8 @@ def command_status(_args):
         print()
         print(wrap(f"Level {nxt['id']} ships no brief to read."))
 
+    print_application(nxt)
+
     print()
     print(wrap(f"Run ./lab check {nxt['id']} when you believe it is fixed."))
 
@@ -419,6 +457,8 @@ def command_brief(args):
     if not print_story(meta):
         print(colour(f"Level {meta['id']} ships no brief to read.", YELLOW))
         raise SystemExit(1)
+
+    print_application(meta)
 
     print()
     print(wrap(f"Run ./lab check {meta['id']} when you believe it is fixed."))
@@ -442,7 +482,10 @@ def command_doctor(_args):
 
     for meta in levels:
         flag = "enabled" if meta.get("enabled") else "disabled"
-        print(f"  {LEVELMETA.label(meta):<14} {meta.get('name', '')}  {colour(flag, DIM)}")
+        print(
+            f"  {LEVELMETA.label(meta):<14} {meta.get('name', ''):<26} "
+            f"{application_of(meta):<7} {colour(flag, DIM)}"
+        )
 
     # A level that is enabled while something it needs is disabled never reaches
     # the application, so it is a level nobody can play. Worth failing a build

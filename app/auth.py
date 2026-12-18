@@ -2,6 +2,10 @@
 
 Customers and support staff both sign in here and are distinguished by the role
 column on their user row.
+
+LumenPortal has no sign-in and does not use this blueprint. That is the estate's
+design rather than an omission: it was built on the assumption that the network
+is the door. See docs/design/internal-estate.md.
 """
 
 from functools import wraps

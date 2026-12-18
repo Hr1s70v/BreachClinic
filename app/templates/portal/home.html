@@ -1,0 +1,43 @@
+{% extends "portal/base.html" %}
+{% block title %}LumenPortal{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>Internal services</h1>
+    {# Registered by the levels, not written down here: a link in a core
+       template points at a page that is not there once the level owning it is
+       disabled. See app/nav.py. #}
+    <p class="muted">
+      {{ services | length }} service{{ '' if services | length == 1 else 's' }} in the estate
+      {%- for entry in nav_entries %}
+      &middot; <a href="{{ entry.url }}">{{ entry.label }}</a>
+      {%- endfor %}
+    </p>
+  </div>
+
+  <table class="grid">
+    <thead>
+      <tr>
+        <th>Service</th>
+        <th>What it is for</th>
+        <th>Path</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for service in services %}
+        <tr>
+          <td>{{ service['name'] }}</td>
+          <td>{{ service['description'] }}</td>
+          <td class="muted">{{ service['path'] }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p class="fine">
+    The index above is served by the portal. The estate's own services read it
+    from the internal API rather than from this page.
+  </p>
+</section>
+{% endblock %}

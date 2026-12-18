@@ -29,6 +29,14 @@ REQUIRED_FILES = ("routes", "story", "findings")
 REQUIRED_TEST_SUITES = ("exploit", "regression")
 OPTIONAL_FILES = ("seed", "schema")
 
+# Which application a level attaches to. `core` is LumenDesk, the product the
+# company sells; `portal` is LumenPortal, the internal estate levels 4 to 6 are
+# played against. A level that names neither gets `core`, which is what every
+# level written before the estate existed does.
+CORE_APPLICATION = "core"
+PORTAL_APPLICATION = "portal"
+APPLICATIONS = (CORE_APPLICATION, PORTAL_APPLICATION)
+
 
 # ------------------------------------------------------------------- discovery
 
@@ -102,6 +110,23 @@ def label(meta):
     player types, what the documents point at, and what appears in a git diff.
     """
     return meta["_dir"].name
+
+
+def application(meta):
+    """Which application a level attaches to. Defaults to the core one."""
+    value = meta.get("app")
+    return value if isinstance(value, str) and value else CORE_APPLICATION
+
+
+def for_application(levels, name):
+    """The levels that attach to one application, in order.
+
+    A level is loaded by the application it names and by no other. The two
+    applications share the core, but not their screens: a level that registered
+    its routes on both would be reachable at an address its brief does not
+    mention, which is a puzzle rather than a level.
+    """
+    return [meta for meta in levels if application(meta) == name]
 
 
 # ------------------------------------------------------------------- the chain
@@ -270,6 +295,12 @@ def _validate_one(meta, name):
     blueprint = meta.get("blueprint")
     if blueprint is not None and (not isinstance(blueprint, str) or not blueprint):
         problems.append(f"{name}: 'blueprint' must be a name, or left out")
+
+    app = meta.get("app")
+    if app is not None and app not in APPLICATIONS:
+        problems.append(
+            f"{name}: 'app' must be one of {', '.join(APPLICATIONS)}, or left out"
+        )
 
     return problems
 

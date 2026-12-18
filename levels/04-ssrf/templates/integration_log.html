@@ -1,0 +1,46 @@
+{% extends "portal/base.html" %}
+{% block title %}Recent checks{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>Recent checks</h1>
+    <p class="muted">
+      What the tester has checked, newest first.
+      &middot; <a href="{{ url_for('level04_ssrf.integration') }}">Integration tester</a>
+    </p>
+  </div>
+
+  {% if checks %}
+    <table class="grid">
+      <thead>
+        <tr>
+          <th>Checked</th>
+          <th>Customer</th>
+          <th>Endpoint</th>
+          <th>Outcome</th>
+          <th>By</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for check in checks %}
+          <tr>
+            <td class="muted">{{ check['checked_at'] }}</td>
+            <td>{{ check['customer_name'] }}</td>
+            <td>{{ check['endpoint'] }}</td>
+            <td>{{ check['outcome'] }}</td>
+            <td class="muted">{{ check['checked_by_name'] or '—' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">Nothing has been checked yet.</p>
+  {% endif %}
+
+  <p class="fine">
+    Kept so that two agents working the same customer do not duplicate each
+    other's work.
+  </p>
+</section>
+{% endblock %}

@@ -25,7 +25,7 @@ level's conftest is what names them.
 
 from dataclasses import dataclass, field
 
-from app import create_app
+from app import create_app, create_portal_app
 from app.db import create_customer, create_ticket, create_user, get_db, hash_password
 
 
@@ -148,15 +148,20 @@ class World:
         conn.commit()
 
 
-def build_lab(tmp_path, monkeypatch, world: World):
+def build_lab(tmp_path, monkeypatch, world: World, application: str = "core"):
     """A fresh application holding `world`, and nothing the player can see.
 
     LAB_DB_PATH is redirected at a path under `tmp_path`, which is what keeps a
     suite's fixtures out of the database the player is running the lab against.
     The variable is set through `monkeypatch` so it is undone with the test.
+
+    `application` picks which of the two is built: `"core"` for LumenDesk, which
+    is what levels 1 to 3 are played against, or `"portal"` for the internal
+    estate. A level's suite builds the one its `level.json` names, because the
+    suite has to talk to the same application the player does.
     """
     monkeypatch.setenv("LAB_DB_PATH", str(tmp_path / "lab-test.db"))
-    application = create_app()
-    with application.app_context():
+    built = create_portal_app() if application == "portal" else create_app()
+    with built.app_context():
         world.insert(get_db())
-    return application
+    return built

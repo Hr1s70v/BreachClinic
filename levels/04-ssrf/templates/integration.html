@@ -1,0 +1,69 @@
+{% extends "portal/base.html" %}
+{% block title %}Integration tester{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>Integration tester</h1>
+    <p class="muted">
+      Check that a customer's notification endpoint answers.
+      &middot; <a href="{{ url_for('level04_ssrf.integration_log') }}">Recent checks</a>
+    </p>
+  </div>
+
+  <p>
+    Pick the customer whose endpoint you are checking. If you leave the address
+    box empty the tester uses the one the customer has on file, which is the
+    usual case; type one in to check an address before it is saved.
+  </p>
+
+  <form method="post" class="form">
+    <label for="customer_id">Customer</label>
+    <select id="customer_id" name="customer_id">
+      <option value="">— pick a customer —</option>
+      {% for customer in customers %}
+        <option value="{{ customer['customer_id'] }}"
+                data-endpoint="{{ customer['endpoint'] or '' }}">
+          {{ customer['customer_name'] }}
+          {%- if not customer['endpoint'] %} (no endpoint configured){% endif %}
+        </option>
+      {% endfor %}
+    </select>
+
+    <label for="url">Endpoint address</label>
+    <input id="url" name="url" type="text" size="60"
+           placeholder="https://hooks.example/…">
+
+    <button type="submit">Check endpoint</button>
+  </form>
+
+  {% if result %}
+    <div class="result result-{{ result['outcome'] }}">
+      <p class="result-head">
+        <strong>{{ result['outcome'] }}</strong>
+        {% if result['url'] %}<span class="muted">{{ result['url'] }}</span>{% endif %}
+      </p>
+      <pre class="result-body">{{ result['detail'] }}</pre>
+    </div>
+  {% endif %}
+
+  <p class="fine">
+    The check runs from the estate, not from your browser: the estate is the
+    side of the connection that matters, because it is the side the customer's
+    endpoint sees.
+  </p>
+</section>
+
+<script>
+  // Fill the address box in from the customer's stored endpoint, so that the
+  // common case is one click. The server does the same thing when the box is
+  // left empty; this is the convenience, not the rule.
+  var picker = document.getElementById('customer_id');
+  var box = document.getElementById('url');
+  picker.addEventListener('change', function () {
+    var chosen = picker.options[picker.selectedIndex];
+    var endpoint = chosen.getAttribute('data-endpoint') || '';
+    if (endpoint) { box.value = endpoint; }
+  });
+</script>
+{% endblock %}

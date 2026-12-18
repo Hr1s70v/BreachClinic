@@ -1,0 +1,22 @@
+{
+  "id": 4,
+  "slug": "ssrf",
+  "name": "Integration tester",
+  "vulnerability": {
+    "primary": "server-side-request-forgery",
+    "secondary": ["missing-authorization"]
+  },
+  "enabled": true,
+  "requires": 3,
+  "app": "portal",
+  "routes": "routes.py",
+  "blueprint": "level04_ssrf",
+  "schema": "schema.sql",
+  "seed": "seed.json",
+  "story": "story.md",
+  "findings": "findings.md",
+  "tests": {
+    "exploit": "tests/test_exploit.py",
+    "regression": "tests/test_regression.py"
+  }
+}

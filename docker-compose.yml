@@ -3,7 +3,29 @@
 # The source tree is bind mounted over the image, so the code you edit on the
 # host is the code that is running, and the reloader picks your patch up without
 # a restart. The database lives in the same tree, which is what lets `./lab
-# reset` on the host act on the database the container is actually using.
+# reset` on the host act on the database the containers are actually using.
+#
+# Three services, and the third one is the reason there are three.
+#
+# `lumendesk` is the customer support platform. `lumenportal` is LumenSoft's
+# internal estate, and it is where levels 4 to 6 are played. `gateway` is a
+# stock nginx that publishes the portal's port for it.
+#
+# The portal is not published directly, and that is deliberate. The estate runs
+# internal tooling, and internal tooling is written on the assumption that the
+# network is the door — so the container it runs in is given a network with no
+# door. `internal: true` means no gateway, and therefore no route off the
+# compose network. A container on an internal network cannot have a published
+# port either, which is why the third service exists: the gateway sits on both
+# networks and forwards inbound requests, so the portal is reachable without
+# being able to reach anything itself.
+#
+# That is a safety property rather than only a story one. Anything the estate
+# does with an address it was handed is confined to the compose network, so it
+# cannot be turned into a scanner aimed at the machine the player is sitting at.
+# See CONTRACT.md section 2.
+#
+# See docs/design/internal-estate.md in the workspace.
 
 services:
   lumendesk:
@@ -13,4 +35,40 @@ services:
     volumes:
       - .:/lab
     working_dir: /lab
+    environment:
+      LAB_APP: core
     command: python run.py
+    networks:
+      - lab
+
+  lumenportal:
+    build: .
+    volumes:
+      - .:/lab
+    working_dir: /lab
+    environment:
+      LAB_APP: portal
+    command: python run.py
+    networks:
+      - estate
+
+  gateway:
+    image: nginx:alpine
+    ports:
+      - "8001:80"
+    volumes:
+      - ./gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - lumenportal
+    networks:
+      - lab
+      - estate
+
+networks:
+  lab:
+
+  # No gateway, no route out. The portal can reach the estate and nothing else,
+  # which is what keeps the estate's tools inside the lab: there is nowhere else
+  # for them to go.
+  estate:
+    internal: true

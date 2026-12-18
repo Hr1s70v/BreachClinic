@@ -28,7 +28,8 @@ The official method is Docker Compose:
 docker compose up
 ```
 
-The application is then on <http://localhost:8000>.
+Three services start. LumenDesk is then on <http://localhost:8000>, and
+LumenPortal is on <http://localhost:8001>.
 
 A local Python environment also works, and is what the test suites use:
 
@@ -37,6 +38,53 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python run.py
 ```
+
+`run.py` builds LumenDesk unless `LAB_APP=portal` is set, which builds
+LumenPortal instead. `PORT` sets the port and defaults to `8000`. Compose sets
+both per service; on the host they are how you run either application by hand.
+
+---
+
+## The two applications
+
+```
+lumendesk      LumenDesk, the customer support platform    published 8000
+lumenportal    LumenPortal, LumenSoft's internal estate    not published
+gateway        the reverse proxy in front of the portal    published 8001
+```
+
+Two applications are built from this one codebase, and `docker compose up` runs
+both.
+
+**LumenDesk** is the product the company sells. Levels 1 to 3 are played against
+it, and it is published directly on port 8000.
+
+**LumenPortal** is the estate LumenSoft runs for itself. Level 4 is played here.
+It is not published, and it has no host port of its own.
+
+**The gateway** is a stock `nginx:alpine` container. It holds no project code.
+It publishes port 8001 and forwards inbound requests to the portal.
+
+The portal is behind a gateway rather than published directly because of the
+network it sits on. `lumenportal` is attached to an `internal` network, and
+Docker gives such a network no gateway, so the portal has no route off the
+compose network. A container on an internal network cannot have a published port
+either, so the gateway — which sits on both networks — is what carries requests
+in from your browser. The estate is reachable without being able to reach
+anything itself.
+
+`create_app()` in `app/__init__.py` builds LumenDesk, and `create_portal_app()`
+builds LumenPortal. The two share everything except their screens: `db.py`,
+`auth.py`, `nav.py`, `portal.py`, the level loader and `levelmeta.py` are common
+to both, and the factories differ only in which blueprints they register.
+
+A level's `level.json` names the application it attaches to with an optional
+`"app"` field, `"core"` (the default) or `"portal"`. Levels 1 to 3 omit it.
+Level 4 declares `"app": "portal"`.
+
+`./lab status` and `./lab brief <N>` print which application a level is played
+against, and where to reach it, when it is not the usual one. `./lab doctor`
+prints an `application` column beside every level.
 
 ---
 
@@ -53,13 +101,17 @@ python3 -m venv .venv
 ./lab reset --hard        # also revert the source to the last commit
 ```
 
-The same commands run inside the container, which is where the application is:
+The same commands run inside the containers, which is where the applications are:
 
 ```sh
 docker compose exec lumendesk ./lab status
 docker compose exec lumendesk ./lab check 3
+docker compose exec lumenportal ./lab check 4
 docker compose exec lumendesk ./lab reset
 ```
+
+Both containers run the same image over the same mounted tree, so `./lab` works
+in either. The examples use the container the level belongs to.
 
 Everything the command needs is already in there. `Dockerfile` installs
 `requirements.txt`, and `docker-compose.yml` mounts this directory at `/lab`, so
@@ -114,12 +166,15 @@ cat docs/engagement.md
 ## What is in here
 
 ```
-app/              the LumenDesk application
-levels/           one directory per level
-testsupport/      fixtures the level suites are built from
-tests/            the check that the level framework itself still works
-lab               the command above
-docs/             the engagement brief and how to play
+app/                    the core both applications are built from
+app/portal.py           LumenPortal's routes and the estate's service index
+app/templates/portal/   LumenPortal's markup
+gateway/nginx.conf      the reverse proxy that publishes the portal
+levels/                 one directory per level
+testsupport/            fixtures the level suites are built from
+tests/                  the check that the level framework itself still works
+lab                     the command above
+docs/                   the engagement brief and how to play
 docker-compose.yml
 ```
 
