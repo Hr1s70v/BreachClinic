@@ -26,11 +26,18 @@ def test_the_portal_lists_the_tester(client):
 
 
 def test_the_internal_index_lists_the_tester(client):
-    """And so does the estate's own service index."""
+    """And so does the estate's own service index.
+
+    Asserted as membership rather than as the last entry. Every level played
+    inside the estate registers a service, so the tail of this list belongs to
+    whichever level was loaded most recently — a property of the load order, not
+    of this level. What this test is about is that the tester is listed at all.
+    """
     response = client.get("/internal/services")
 
     assert response.status_code == 200
-    assert "integration-tester" in response.get_json()["services"][-1]["name"]
+    names = [service["name"] for service in response.get_json()["services"]]
+    assert "integration-tester" in names
 
 
 def test_the_tester_screen_renders_the_customers(client):

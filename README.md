@@ -43,6 +43,12 @@ python3 -m venv .venv
 LumenPortal instead. `PORT` sets the port and defaults to `8000`. Compose sets
 both per service; on the host they are how you run either application by hand.
 
+One level runs a program rather than only serving a page: level 5's diagnostics
+console runs `ping`, and those suites run it too. The image installs it in
+`Dockerfile`. On a host, install `iputils-ping` (or the equivalent package) before
+running the level 5 suites — without it they cannot tell a fixed console from a
+removed one, and they say so rather than reporting a verdict.
+
 ---
 
 ## The two applications
@@ -59,8 +65,8 @@ both.
 **LumenDesk** is the product the company sells. Levels 1 to 3 are played against
 it, and it is published directly on port 8000.
 
-**LumenPortal** is the estate LumenSoft runs for itself. Level 4 is played here.
-It is not published, and it has no host port of its own.
+**LumenPortal** is the estate LumenSoft runs for itself. Levels 4 and 5 are
+played here. It is not published, and it has no host port of its own.
 
 **The gateway** is a stock `nginx:alpine` container. It holds no project code.
 It publishes port 8001 and forwards inbound requests to the portal.
@@ -80,7 +86,7 @@ to both, and the factories differ only in which blueprints they register.
 
 A level's `level.json` names the application it attaches to with an optional
 `"app"` field, `"core"` (the default) or `"portal"`. Levels 1 to 3 omit it.
-Level 4 declares `"app": "portal"`.
+Levels 4 and 5 declare `"app": "portal"`.
 
 `./lab status` and `./lab brief <N>` print which application a level is played
 against, and where to reach it, when it is not the usual one. `./lab doctor`
@@ -96,6 +102,8 @@ prints an `application` column beside every level.
 ./lab check 1             # verify that you have fixed level 1 correctly
 ./lab check 2             # and level 2, when you get there
 ./lab check 3             # and level 3, after that
+./lab check 4             # and level 4
+./lab check 5             # and level 5 — the level this repository currently ends at
 ./lab doctor              # check the level directories themselves
 ./lab reset               # rebuild the database, keep your patch
 ./lab reset --hard        # also revert the source to the last commit
@@ -107,6 +115,7 @@ The same commands run inside the containers, which is where the applications are
 docker compose exec lumendesk ./lab status
 docker compose exec lumendesk ./lab check 3
 docker compose exec lumenportal ./lab check 4
+docker compose exec lumenportal ./lab check 5
 docker compose exec lumendesk ./lab reset
 ```
 

@@ -1,0 +1,17 @@
+{
+  "id": 5,
+  "slug": "cmdi",
+  "name": "Service diagnostics",
+  "vulnerability": "os-command-injection",
+  "enabled": true,
+  "requires": 4,
+  "app": "portal",
+  "routes": "routes.py",
+  "blueprint": "level05_cmdi",
+  "story": "story.md",
+  "findings": "findings.md",
+  "tests": {
+    "exploit": "tests/test_exploit.py",
+    "regression": "tests/test_regression.py"
+  }
+}

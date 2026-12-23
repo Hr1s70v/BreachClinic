@@ -1,0 +1,65 @@
+{# The screen this level owns. It lives in the level's own directory, not under
+   app/templates/, so that deleting the level deletes the markup for the console
+   along with the route that answers it. #}
+{% extends "portal/base.html" %}
+{% block title %}Service diagnostics{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-head">
+    <h1>Service diagnostics</h1>
+    <p class="muted">
+      Ask whether a host in the estate is answering.
+    </p>
+  </div>
+
+  <p>
+    Pick one of the estate's hosts, or type an address in. The console runs the
+    same reachability probe this desk used to run by hand, and shows you what it
+    said.
+  </p>
+
+  <form method="post" class="form">
+    <label for="host_pick">Hosts in the estate</label>
+    <select id="host_pick">
+      <option value="">— pick a host —</option>
+      {% for entry in hosts %}
+        <option value="{{ entry }}">{{ entry }}</option>
+      {% endfor %}
+    </select>
+
+    <label for="host">Host or address</label>
+    <input id="host" name="host" type="text" size="40" value="{{ host }}"
+           placeholder="gateway">
+
+    <button type="submit">Run check</button>
+  </form>
+
+  {% if result %}
+    <div class="result result-{{ result['outcome'] }}">
+      <p class="result-head">
+        <strong>{{ result['outcome'] }}</strong>
+        {% if result['host'] %}<span class="muted">{{ result['host'] }}</span>{% endif %}
+      </p>
+      <pre class="result-body">{{ result['detail'] }}</pre>
+    </div>
+  {% endif %}
+
+  <p class="fine">
+    The check runs from the estate, not from your browser: the probe is made by
+    the portal, which is the side of the connection that can see the estate.
+  </p>
+</section>
+
+<script>
+  // Fill the host box in from the list, so that the common case is one click.
+  // The server probes whatever is in the box; this is the convenience, not the
+  // list of what is allowed.
+  var picker = document.getElementById('host_pick');
+  var box = document.getElementById('host');
+  picker.addEventListener('change', function () {
+    var chosen = picker.options[picker.selectedIndex];
+    if (chosen.value) { box.value = chosen.value; }
+  });
+</script>
+{% endblock %}

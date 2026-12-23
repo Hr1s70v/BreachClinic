@@ -28,6 +28,14 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # The estate's reachability probe, which the image installs and level 5's
+      # console runs. The suites run on the runner rather than in the image, so
+      # the runner has to carry what the image carries: without it, a console
+      # that works and a console that has been removed look the same, and the
+      # exploit suite would report a fixed level as still vulnerable.
+      - name: Install the probe the diagnostics console runs
+        run: sudo apt-get update && sudo apt-get install --yes iputils-ping
+
       # Every level's suites, not just the first one. The glob covers whatever is
       # on disk, so a new level is picked up without editing this file.
       #
